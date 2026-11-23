@@ -147,6 +147,7 @@ export default {
 export { AdminApi } from './admin-api';
 export { ImagesMail } from './images-mail';
 export { RelationUse } from './relation-use';
+export { SuiteRelease } from './suite-release';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => (
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[ch]

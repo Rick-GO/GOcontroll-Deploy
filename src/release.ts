@@ -274,7 +274,8 @@ export interface PublishResult {
   signed: boolean;
 }
 
-export async function publish(env: Env, user: User, form: FormData): Promise<PublishResult> {
+/** `logged`: what the audit entry says besides (the Suite: `via`). */
+export async function publish(env: Env, user: User, form: FormData, logged: Record<string, unknown> = {}): Promise<PublishResult> {
   const signature = readSignature(form);
   const description = typeof form.get('description') === 'string' ? (form.get('description') as string).trim() : '';
   const source = await readSource(form);
@@ -389,6 +390,7 @@ export async function publish(env: Env, user: User, form: FormData): Promise<Pub
       ...(wasWithdrawn ? { withdrawn_cleared: true } : {}),
       // The way back: the manifest as it stood, and where a replaced binary went.
       previous_manifest: manifest?.doc ?? null, ...(keptAs ? { previous_binary: keptAs } : {}),
+      ...logged,
     });
   } catch (err) {
     console.error(`audit of publish ${appId} ${version} failed`, err);

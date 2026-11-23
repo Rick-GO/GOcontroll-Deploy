@@ -36,7 +36,7 @@ folders.get('/downloads', async (c) => {
 });
 
 /** A folder exists when the bucket holds something under it, a public key was attached to it, or it has settings. */
-async function folderExists(env: Env, appId: string): Promise<boolean> {
+export async function folderExists(env: Env, appId: string): Promise<boolean> {
   const [objects, key, settings] = await Promise.all([
     env.DEPLOY_BUCKET.list({ prefix: `${appId}/`, limit: 1 }),
     env.STATE.head(`keys/${appId}.json`),
@@ -45,7 +45,7 @@ async function folderExists(env: Env, appId: string): Promise<boolean> {
   return objects.objects.length > 0 || Boolean(key) || Boolean(settings);
 }
 
-async function checkCustomer(env: Env, customerId: number | null): Promise<void> {
+export async function checkCustomer(env: Env, customerId: number | null): Promise<void> {
   if (customerId !== null && !(await loadCustomer(env, customerId))) throw new HttpError(422, 'That customer does not exist.', 'customerId');
 }
 
