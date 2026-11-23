@@ -929,6 +929,15 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ### Rolling back
 
+- 0.16.0 (2026-11-23, version `59aa791d-6c14-4d8f-aa69-6eb93dc1e18e`, no data or bindings) adds the entrypoint `SuiteRelease`
+  (`src/suite-release.ts`), for the station Release of the GOcontroll Suite: `application(appId)`, `create(appId,
+  customerId, actor)` (a new S1 App ID for a customer), `attachKey(appId, publicKey, actor)` (the first public key only)
+  and `publish(actor, { appId, version, description }, container)`, which runs the same `publish()` as the page on a GOCO
+  container the Suite's browser made (and signed, when the application has a public key). It trusts the binding and the
+  colleague the Suite names: every colleague of the Suite may publish from it (the owner, 2026-11-23), so `DEPLOY_GROUPS`
+  is not asked there. The audit entries carry `via: "suite"`. Never a private key; only S1; nothing is withdrawn, deleted
+  or moved from there. Back: `npx wrangler rollback 2372efdb-4271-4772-8a32-c6f691823456`, **after** the Suite no longer
+  binds the entrypoint.
 - 0.15.0 (no bindings; S1 manifests lose `min_version` at their next write by Deploy): every release that is not withdrawn
   is installable (`cloud-r2-distribution.md` §3 v0.22.0), *Earlier versions* and `PUT …/min-version` are gone (410).
   Back: `npx wrangler rollback 29b78b37-5a88-464f-a45a-479eafdadc6d` (0.14.0). 0.14.0 reads a manifest without

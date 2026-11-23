@@ -95,6 +95,12 @@
   S1-kennisbank `cloud-r2-distribution.md` §3 v0.21.x): *Earlier versions* en *Withdraw / Restore* op de applicatiepagina;
   publiceren zet `latest` niet meer terug. Gedeployd met `npm run deploy` (typecheck en 357 + 70 tests groen); de
   controles uit de README (302 naar Access, 301 naar https, 200 met CSP/HSTS) geslaagd.
+- **0.16.0 (2026-11-23, versie `59aa791d-6c14-4d8f-aa69-6eb93dc1e18e`)**: ingang `SuiteRelease` (`src/suite-release.ts`)
+  voor het station Release van de GOcontroll Suite: App ID aanmaken voor een klant, eerste public key koppelen, en
+  publiceren via dezelfde `publish()` als de pagina (container uit de browser van de Suite). Besluit eigenaar 2026-11-23:
+  elke collega van de Suite mag daar publiceren, dus geen `DEPLOY_GROUPS`-controle op die ingang; de auditlog zegt
+  `via: "suite"`. Nooit een private key, alleen S1, niets intrekken, verwijderen of verplaatsen. Deploy deze Worker vóór
+  de Suite als de ingang verandert.
 - **0.15.0 (2026-11-17, versie `2372efdb-4271-4772-8a32-c6f691823456`; vorige live versie `29b78b37`, 0.14.0)**:
   installeerbaar = niet ingetrokken (`cloud-r2-distribution.md` §3 v0.22.0): *Earlier versions* en `min_version` weg,
   `PUT …/min-version` = 410; elke manifest-schrijfactie laat `min_version` weg. Gedeployd met `npm run deploy`
