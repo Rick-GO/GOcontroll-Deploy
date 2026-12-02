@@ -95,11 +95,18 @@
   S1-kennisbank `cloud-r2-distribution.md` §3 v0.21.x): *Earlier versions* en *Withdraw / Restore* op de applicatiepagina;
   publiceren zet `latest` niet meer terug. Gedeployd met `npm run deploy` (typecheck en 357 + 70 tests groen); de
   controles uit de README (302 naar Access, 301 naar https, 200 met CSP/HSTS) geslaagd.
+- **0.17.0 (live sinds 2026-12-02, `efb98bc4-e93b-483e-813f-3cff47dd488e`; terugweg `59aa791d`, 0.16.0)**: `SuiteRelease.withdraw(appId, version,
+  withdrawn, actor)` voor het station Release van de Suite: intrekken (`true`) of herstellen (`false`) via dezelfde
+  `setWithdrawn()` als *Withdraw… / Restore* op de applicatiepagina (nooit de laatste niet-ingetrokken release, `latest`
+  volgt, één etag-conditionele schrijfactie, onbekende velden blijven); de logregel krijgt `via: "suite"` (`setWithdrawn`
+  kreeg daarvoor `logged`, zoals `publish()`). Onbekend App ID 404, Linux 422, zoals de andere methoden; antwoord = de
+  applicatie. Geen data of bindingen. Terug: `npx wrangler rollback 59aa791d-6c14-4d8f-aa69-6eb93dc1e18e`, pas als de Suite
+  `withdraw` niet meer aanroept.
 - **0.16.0 (2026-11-23, versie `59aa791d-6c14-4d8f-aa69-6eb93dc1e18e`)**: ingang `SuiteRelease` (`src/suite-release.ts`)
   voor het station Release van de GOcontroll Suite: App ID aanmaken voor een klant, eerste public key koppelen, en
   publiceren via dezelfde `publish()` als de pagina (container uit de browser van de Suite). Besluit eigenaar 2026-11-23:
   elke collega van de Suite mag daar publiceren, dus geen `DEPLOY_GROUPS`-controle op die ingang; de auditlog zegt
-  `via: "suite"`. Nooit een private key, alleen S1, niets intrekken, verwijderen of verplaatsen. Deploy deze Worker vóór
+  `via: "suite"`. Nooit een private key, alleen S1, niets intrekken (sinds 0.17.0 wel), verwijderen of verplaatsen. Deploy deze Worker vóór
   de Suite als de ingang verandert.
 - **0.15.0 (2026-11-17, versie `2372efdb-4271-4772-8a32-c6f691823456`; vorige live versie `29b78b37`, 0.14.0)**:
   installeerbaar = niet ingetrokken (`cloud-r2-distribution.md` §3 v0.22.0): *Earlier versions* en `min_version` weg,
@@ -149,9 +156,10 @@
   publiceren verplaatst `latest` dus **niet** meer terug (tot 0.13.0 wel); een versie opnieuw publiceren = nieuwe entry
   = `withdrawn` weg. *Latest* overal in Deploy (pagina's, `/api/overview`, admin-tools) = `latestOf`: de nieuwste
   niet-ingetrokken release, ook als het manifest zelf iets anders zegt (`manifestLatest`, waarschuwing + `attention`).
-  Intrekken/herstellen alleen op de applicatiepagina (`src/policy.ts`: `PUT …/releases/:version/withdrawn`),
-  één etag-conditionele schrijfactie per actie, `previous_manifest` in de logregel; de enige niet-ingetrokken release
-  intrekken = 422. `public/js/policy.js` rekent hetzelfde als `src/bucket.ts` (`test/pages.test.ts` houdt ze gelijk).
+  Intrekken/herstellen op de applicatiepagina (`src/policy.ts` `setWithdrawn`: `PUT …/releases/:version/withdrawn`) en
+  vanuit het station Release van de Suite (`SuiteRelease.withdraw`, sinds 0.17.0: dezelfde `setWithdrawn`, logregel met
+  `via: "suite"`; nooit een tweede implementatie), één etag-conditionele schrijfactie per actie, `previous_manifest` in de
+  logregel; de enige niet-ingetrokken release intrekken = 422. `public/js/policy.js` rekent hetzelfde als `src/bucket.ts` (`test/pages.test.ts` houdt ze gelijk).
 - S1 publiceren: binary eerst, dan manifest (etag-conditioneel, 409 bij race); onbekende manifestvelden blijven;
   `?v=` = eerste 16 hex van de payload-SHA-256; een bestaande map houdt de host die zijn manifest noemt (nooit twee
   hosts, §2.1); van host wisselen alleen voor het hele manifest tegelijk (`src/distribution.ts`, etag-conditioneel, vorige manifest

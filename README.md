@@ -246,7 +246,9 @@ installs from Deploy's manifest that way; the dialog shows the hosts the control
 
 The manifest decides which versions of an S1 application may be installed
 (`cloud-r2-distribution.md` §3 v0.22.0, "Which versions can be installed"): **every release that is
-not withdrawn**. The publisher withdraws or restores a release here, for every controller of the
+not withdrawn**. The publisher withdraws or restores a release here, or in the station Release of
+the GOcontroll Suite (the entrypoint `SuiteRelease`, `withdraw(appId, version, withdrawn, actor)`,
+which runs the same code with the same rules and logs `via: "suite"`), for every controller of the
 App ID at once, without touching a controller. The app, the Service Tool, the Deployment Tool and
 the dispatch side (cloud updates) all follow it: a version picker shows the installable releases,
 update-to-latest installs the newest. The controller's own `latest_only` (`0x37`) is no longer used
@@ -274,7 +276,7 @@ On the application's page the **Releases** card has:
 
 Each change is **one write of the manifest** over the version that was read (R2 etag: a race is a
 409), everything else in it as it was; the log entry (`withdraw`, `restore`) keeps the manifest as
-it stood (`previous_manifest`), and doing the opposite on the page undoes it. Withdrawing never
+it stood (`previous_manifest`), and doing the opposite on the page (or in the Suite) undoes it. Withdrawing never
 takes a controller back to a lower version: controllers that run a withdrawn release keep it until
 they install another one, and update-to-latest only installs a newer one.
 
@@ -885,6 +887,7 @@ All `/api/*` need the Access token and `DEPLOY_GROUPS`. Errors are `{ "error": "
 | Vars | `TEAM_DOMAIN`, `POLICY_AUD`, `DEPLOY_GROUPS`, `DISTRIBUTION_URLS`, `DOWNLOAD_HOSTS`, `FIRMWARE_URLS`, `IMAGES_URL`, `GITHUB_REPOS`, `MAIL_FROM`, `MS365_TENANT_ID`, `MS365_CLIENT_ID`, `IMAGES_MAIL_REPLY_TO` |
 | RPC entrypoint | `ImagesMail` (`src/images-mail.ts`), bound by `gocontroll-images` as `MAIL`: deploy this Worker before the download site |
 | RPC entrypoint | `AdminApi` (`src/admin-api.ts`), bound by the hub's `gocontroll-admin` ([Admin API](#admin-api)): deploy this Worker before it |
+| RPC entrypoint | `SuiteRelease` (`src/suite-release.ts`), bound as `DEPLOY` by the GOcontroll Suite (`gocontroll-suite-intranet` and `gocontroll-suite-portal`) for its station Release: `application`, `create`, `attachKey`, `publish`, `withdraw` ([Rolling back](#rolling-back), 0.16.0 and 0.17.0): deploy this Worker before the Suite when the entrypoint changes |
 | Second Worker | `gocontroll-images` on `images.gocontroll.tech` ([`images/`](images/README.md), `npm run deploy:images`) |
 | Cron | `17 2 * * *`: stores the download counts of finished days ([Download counts](#download-counts)) and the image download counts of finished months |
 
@@ -929,14 +932,24 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ### Rolling back
 
+- 0.17.0 (not deployed yet; no data or bindings) adds `withdraw(appId, version, withdrawn, actor)` to the entrypoint
+  `SuiteRelease`: the station Release of the Suite withdraws (`true`) or restores (`false`) a release of an S1 application
+  by running `setWithdrawn()` of `src/policy.ts`, the code of *Withdraw… / Restore* on the application's page
+  ([Which versions can be installed](#which-versions-can-be-installed)): never the only release that is not withdrawn
+  (422), `latest` = the newest release that is not withdrawn, one write of the manifest over the one that was read (409
+  when someone wrote it meanwhile), every field Deploy does not know kept, `previous_manifest` and `via: "suite"` in the log
+  entry (`withdraw`, `restore`). An App ID nobody made is 404 and a Linux application 422, as for the other methods; the
+  answer is the application as `application(appId)` gives it. `setWithdrawn` takes what the log entry says besides
+  (`logged`), as `publish()` does. Back: `npx wrangler rollback 59aa791d-6c14-4d8f-aa69-6eb93dc1e18e` (0.16.0), **after** the
+  Suite no longer calls `withdraw`; a release withdrawn from the Suite stays withdrawn (restore it on the page).
 - 0.16.0 (2026-11-23, version `59aa791d-6c14-4d8f-aa69-6eb93dc1e18e`, no data or bindings) adds the entrypoint `SuiteRelease`
   (`src/suite-release.ts`), for the station Release of the GOcontroll Suite: `application(appId)`, `create(appId,
   customerId, actor)` (a new S1 App ID for a customer), `attachKey(appId, publicKey, actor)` (the first public key only)
   and `publish(actor, { appId, version, description }, container)`, which runs the same `publish()` as the page on a GOCO
   container the Suite's browser made (and signed, when the application has a public key). It trusts the binding and the
   colleague the Suite names: every colleague of the Suite may publish from it (the owner, 2026-11-23), so `DEPLOY_GROUPS`
-  is not asked there. The audit entries carry `via: "suite"`. Never a private key; only S1; nothing is withdrawn, deleted
-  or moved from there. Back: `npx wrangler rollback 2372efdb-4271-4772-8a32-c6f691823456`, **after** the Suite no longer
+  is not asked there. The audit entries carry `via: "suite"`. Never a private key; only S1; nothing is withdrawn (until
+  0.17.0), deleted or moved from there. Back: `npx wrangler rollback 2372efdb-4271-4772-8a32-c6f691823456`, **after** the Suite no longer
   binds the entrypoint.
 - 0.15.0 (no bindings; S1 manifests lose `min_version` at their next write by Deploy): every release that is not withdrawn
   is installable (`cloud-r2-distribution.md` §3 v0.22.0), *Earlier versions* and `PUT …/min-version` are gone (410).

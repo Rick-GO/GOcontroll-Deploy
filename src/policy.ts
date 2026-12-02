@@ -1,8 +1,9 @@
 // Which versions of an S1 application may be installed (cloud-r2-distribution.md §3 v0.22.0, "Which
 // versions can be installed"): every release that is not withdrawn. The publisher withdraws or
-// restores a release on the application's page; every client that installs from the bucket (the
-// app, the Service Tool, the Deployment Tool, the dispatch side) follows it, for every controller
-// of the App ID at once, without touching a controller.
+// restores a release on the application's page, or in the station Release of the GOcontroll Suite
+// (SuiteRelease.withdraw of src/suite-release.ts, which runs setWithdrawn below); every client that
+// installs from the bucket (the app, the Service Tool, the Deployment Tool, the dispatch side)
+// follows it, for every controller of the App ID at once, without touching a controller.
 //
 //   withdrawn: true       never offered and never installed; the binary stays (publishing the
 //                         version again clears it, src/release.ts)
@@ -67,9 +68,12 @@ function result(appId: string, doc: Record<string, unknown>, previousLatest: str
 
 /**
  * PUT /api/folders/:appId/releases/:version/withdrawn: withdraw a release (`true`: no client offers
- * or installs it) or restore it (`false`). The only release that is not withdrawn stays.
+ * or installs it) or restore it (`false`). The only release that is not withdrawn stays. The Suite
+ * runs the same (SuiteRelease.withdraw); `logged`: what the audit entry says besides (the Suite: `via`).
  */
-export async function setWithdrawn(env: Env, user: User, appId: string, versionParam: string, withdrawn: boolean): Promise<PolicyResult> {
+export async function setWithdrawn(
+  env: Env, user: User, appId: string, versionParam: string, withdrawn: boolean, logged: Record<string, unknown> = {},
+): Promise<PolicyResult> {
   const version = versionField(versionParam);
   const { doc, etag, before } = await s1Manifest(env, appId);
   const entry = (doc.binaries as Record<string, unknown>)[version];
@@ -91,7 +95,7 @@ export async function setWithdrawn(env: Env, user: User, appId: string, versionP
   await write(env, appId, doc, etag);
   await audit(env, {
     action: withdrawn ? 'withdraw' : 'restore', app_id: appId, version, actor: user.email,
-    latest, previous_latest: previousLatest, previous_manifest: before,
+    latest, previous_latest: previousLatest, previous_manifest: before, ...logged,
   }).catch((err) => console.error('audit', err));
   return result(appId, doc, previousLatest);
 }

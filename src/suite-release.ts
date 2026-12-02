@@ -1,8 +1,8 @@
 // Deploy as the station Release of the GOcontroll Suite (entrypoint SuiteRelease, service binding
-// DEPLOY of gocontroll-suite-intranet): a customer with a release subscription there gets an App
-// ID, and the Suite publishes that application's S1 releases here. The same rules as the page:
-// publish() of src/release.ts writes the binary and the manifest and logs it; nothing is checked
-// less.
+// DEPLOY of gocontroll-suite-intranet and gocontroll-suite-portal): a customer with a release
+// subscription there gets an App ID, and the Suite publishes that application's S1 releases here,
+// and withdraws or restores them. The same rules as the page: publish() of src/release.ts writes the binary and the manifest and
+// logs it, setWithdrawn() of src/policy.ts withdraws and restores; nothing is checked less.
 //
 // Like AdminApi this trusts the binding: only a Worker in this account with a service binding
 // reaches it. The Suite has verified the colleague it names as actor (its own Access
@@ -10,8 +10,9 @@
 // from it, so DEPLOY_GROUPS is not asked here. The audit log names the Suite (`via`).
 //
 // What comes in: an App ID to create for a customer, a first public key, and a release as a
-// GOCO container the browser made (and signed, when the application has a public key). Never a
-// private key. Only S1 applications; nothing is withdrawn, deleted or moved from here.
+// GOCO container the browser made (and signed, when the application has a public key), and which
+// release is withdrawn. Never a private key. Only S1 applications; nothing is deleted or moved from
+// here, and no public key replaced.
 //
 // An error the page would answer over HTTP comes back as { ok: false, status, error, field }: a
 // thrown error loses its status on the way through RPC.
@@ -23,6 +24,7 @@ import type { Env, User } from './env';
 import { KeyFormatError, checkedPublicKey } from './keys';
 import { HttpError } from './lib/http';
 import { s1AppId, versionField } from './lib/validate';
+import { setWithdrawn } from './policy';
 import { publish } from './release';
 import { checkCustomer, folderExists } from './routes/folders';
 import { audit, loadFolderSettings, loadKey, saveFolderSettings, saveKey, type FolderSettings, type StoredKey } from './state';
@@ -116,6 +118,23 @@ export class SuiteRelease extends WorkerEntrypoint<Env> {
       form.set('description', String(fields.description ?? ''));
       form.set('container', new File([container as Uint8Array<ArrayBuffer>], `${id}.bin`, { type: 'application/octet-stream' }));
       return { result: await publish(this.env, userOf(actor), form, { via: VIA }) };
+    });
+  }
+
+  /**
+   * Withdraw a release (`true`: no client offers or installs it) or restore it (`false`), as the
+   * page does: setWithdrawn() of src/policy.ts. Never the only release that is not withdrawn;
+   * `latest` becomes the newest release that is not withdrawn; one write of the manifest, only over
+   * the one that was read, every field it does not know kept. Answers the application as it is now.
+   */
+  withdraw(appId: string, version: string, withdrawn: boolean, actor: SuiteActor) {
+    return guard(async () => {
+      const id = s1AppId(appId);
+      if (typeof withdrawn !== 'boolean') throw new HttpError(400, 'Say whether the release is withdrawn (true) or restored (false).', 'withdrawn');
+      // An App ID nobody made, and one that is not S1, are refused as by the other methods.
+      if (!(await describe(this.env, id)).exists) throw new HttpError(404, `${id} does not exist.`, 'appId');
+      await setWithdrawn(this.env, userOf(actor), id, version, withdrawn, { via: VIA });
+      return describe(this.env, id);
     });
   }
 }
