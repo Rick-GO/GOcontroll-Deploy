@@ -932,7 +932,7 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ### Rolling back
 
-- 0.17.0 (not deployed yet; no data or bindings) adds `withdraw(appId, version, withdrawn, actor)` to the entrypoint
+- 0.17.0 (2026-12-02, version `efb98bc4-e93b-483e-813f-3cff47dd488e`, no data or bindings) adds `withdraw(appId, version, withdrawn, actor)` to the entrypoint
   `SuiteRelease`: the station Release of the Suite withdraws (`true`) or restores (`false`) a release of an S1 application
   by running `setWithdrawn()` of `src/policy.ts`, the code of *Withdraw… / Restore* on the application's page
   ([Which versions can be installed](#which-versions-can-be-installed)): never the only release that is not withdrawn
