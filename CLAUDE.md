@@ -1,6 +1,12 @@
 # GOcontroll-Deploy — architectuur en werkregels
 
 ## Stand
+- **0.18.0 (2026-12-03, live sinds 2026-12-03, `69e1d298-dcae-42df-af25-1122d213bd5b`; terugweg `efb98bc4-e93b-483e-813f-3cff47dd488e`, 0.17.0)**:
+  `SuiteRelease.replaceKey(appId, publicKey, previous, actor)` (wens eigenaar: een project van de Suite maakt zijn
+  sleutelpaar in zijn eigenschappen, een nieuw paar na een nadrukkelijke waarschuwing). **Alleen over de sleutel die de
+  Suite noemt** (`previous` = de huidige, anders 409), nooit zonder sleutel (409: eerst `attachKey`), niet dezelfde;
+  de oude gaat naar `keys-retired/` zoals op de pagina (`saveKey` met de vorige), log `key-replace` met `via: "suite"`.
+  Geen data of bindingen. Terug pas als de Suite `replaceKey` niet meer aanroept (Suite 0.63.0 wel: die eerst terug).
 - Live op `deploy.gocontroll.tools` sinds 2026-10-21 (eerste versie `211d969d-5468-45eb-b102-57746d737af5`). Access-app
   met `/pub`-bypass bestaat; de AUD staat in `POLICY_AUD`. `DEPLOY_GROUPS` en de hubtegel staan op het object-ID van
   `CF_Deploy` (`b5877d29-e509-40b2-9784-17e649996f1f`). Downloadtellingen wachten op `DEPLOY_CF_API_TOKEN`.

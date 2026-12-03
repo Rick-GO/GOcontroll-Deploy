@@ -887,7 +887,7 @@ All `/api/*` need the Access token and `DEPLOY_GROUPS`. Errors are `{ "error": "
 | Vars | `TEAM_DOMAIN`, `POLICY_AUD`, `DEPLOY_GROUPS`, `DISTRIBUTION_URLS`, `DOWNLOAD_HOSTS`, `FIRMWARE_URLS`, `IMAGES_URL`, `GITHUB_REPOS`, `MAIL_FROM`, `MS365_TENANT_ID`, `MS365_CLIENT_ID`, `IMAGES_MAIL_REPLY_TO` |
 | RPC entrypoint | `ImagesMail` (`src/images-mail.ts`), bound by `gocontroll-images` as `MAIL`: deploy this Worker before the download site |
 | RPC entrypoint | `AdminApi` (`src/admin-api.ts`), bound by the hub's `gocontroll-admin` ([Admin API](#admin-api)): deploy this Worker before it |
-| RPC entrypoint | `SuiteRelease` (`src/suite-release.ts`), bound as `DEPLOY` by the GOcontroll Suite (`gocontroll-suite-intranet` and `gocontroll-suite-portal`) for its station Release: `application`, `create`, `attachKey`, `publish`, `withdraw` ([Rolling back](#rolling-back), 0.16.0 and 0.17.0): deploy this Worker before the Suite when the entrypoint changes |
+| RPC entrypoint | `SuiteRelease` (`src/suite-release.ts`), bound as `DEPLOY` by the GOcontroll Suite (`gocontroll-suite-intranet` and `gocontroll-suite-portal`) for its station Release: `application`, `create`, `attachKey`, `replaceKey`, `publish`, `withdraw` ([Rolling back](#rolling-back), 0.16.0, 0.17.0 and 0.18.0): deploy this Worker before the Suite when the entrypoint changes |
 | Second Worker | `gocontroll-images` on `images.gocontroll.tech` ([`images/`](images/README.md), `npm run deploy:images`) |
 | Cron | `17 2 * * *`: stores the download counts of finished days ([Download counts](#download-counts)) and the image download counts of finished months |
 
@@ -932,6 +932,13 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ### Rolling back
 
+- 0.18.0 (2026-12-03, version `69e1d298-dcae-42df-af25-1122d213bd5b`, no data or bindings) adds `replaceKey(appId, publicKey, previous, actor)` to
+  the entrypoint `SuiteRelease`: a project of the GOcontroll Suite makes its key pair in its properties, and a new pair
+  only after an explicit warning there (the owner, 2026-12-03). The key is replaced only when `previous` is the key the
+  application has now (409 otherwise, and 409 without a key or with the same key; 422 for a key that is no P-256 point;
+  404 for an App ID nobody made); the old key is retired as the page retires it (`keys-retired/`), the log says
+  `key-replace` with `via: "suite"`. Back: `npx wrangler rollback efb98bc4-e93b-483e-813f-3cff47dd488e`, only when the
+  Suite no longer calls `replaceKey` (Suite 0.63.0 does: roll the Suite back first).
 - 0.17.0 (2026-12-02, version `efb98bc4-e93b-483e-813f-3cff47dd488e`, no data or bindings) adds `withdraw(appId, version, withdrawn, actor)` to the entrypoint
   `SuiteRelease`: the station Release of the Suite withdraws (`true`) or restores (`false`) a release of an S1 application
   by running `setWithdrawn()` of `src/policy.ts`, the code of *Withdraw… / Restore* on the application's page

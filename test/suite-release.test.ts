@@ -77,6 +77,28 @@ describe('SuiteRelease', () => {
     expect(await api.publish(ACTOR, { appId: appId('S'), version: '1.0.0', description: 'Nowhere' }, await unsignedContainer(id, '1.0.0'))).toMatchObject({ ok: false, status: 404 });
   });
 
+  test('a public key is replaced only over the key that is named as the one to replace; the old one is retired (since 0.18.0)', async () => {
+    const api = suite();
+    const id = appId('S');
+    await api.create(id, await customer('Suite rotator'), ACTOR);
+    const first = await generateKeyPair();
+    const second = await generateKeyPair();
+    expect(await api.replaceKey(id, second.publicHex, first.publicHex, ACTOR)).toMatchObject({ ok: false, status: 409, field: 'publicKey' }); // nothing to replace yet
+    await api.attachKey(id, first.publicHex, ACTOR);
+    expect(await api.replaceKey(id, second.publicHex, second.publicHex, ACTOR)).toMatchObject({ ok: false, status: 409 }); // not the key it has
+    expect(await api.replaceKey(id, 'nonsense', first.publicHex, ACTOR)).toMatchObject({ ok: false, status: 422, field: 'publicKey' });
+    expect(await api.replaceKey(id, first.publicHex, first.publicHex, ACTOR)).toMatchObject({ ok: false, status: 409 }); // the same key
+    expect(await api.replaceKey(appId('S'), second.publicHex, first.publicHex, ACTOR)).toMatchObject({ ok: false, status: 404 });
+    expect(await api.replaceKey(id, second.publicHex, first.publicHex.toLowerCase(), ACTOR)).toMatchObject({ ok: true, publicKey: second.publicHex });
+    expect((await auditOf(id)).at(-1)).toMatchObject({ action: 'key-replace', public_key: second.publicHex, via: 'suite' });
+    const retired = await env.STATE.list({ prefix: `keys-retired/${id}/` });
+    expect(retired.objects).toHaveLength(1);
+    expect(await (await env.STATE.get(retired.objects[0].key))!.json()).toMatchObject({ public_key: first.publicHex, retired_by: ACTOR.email.toLowerCase() });
+    // A container signed with the old key is refused from now on.
+    const { container } = await signedContainer(id, '3.0.0', first);
+    expect((await api.publish(ACTOR, { appId: id, version: '3.0.0', description: 'Old key' }, container)).ok).toBe(false);
+  });
+
   test('with a public key only a container signed with that key is published; the key is attached once', async () => {
     const api = suite();
     const id = appId('S');

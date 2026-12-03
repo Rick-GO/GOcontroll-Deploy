@@ -12,7 +12,9 @@
 // What comes in: an App ID to create for a customer, a first public key, and a release as a
 // GOCO container the browser made (and signed, when the application has a public key), and which
 // release is withdrawn. Never a private key. Only S1 applications; nothing is deleted or moved from
-// here, and no public key replaced.
+// here. Since 0.18.0 a public key is replaced from here too (the owner, 2026-12-03: a project of the Suite makes its key
+// pair in its properties, and a new pair after an explicit warning there), only over the key the Suite names as the one
+// it replaces, and the old key is kept as the page keeps it (keys-retired/).
 //
 // An error the page would answer over HTTP comes back as { ok: false, status, error, field }: a
 // thrown error loses its status on the way through RPC.
@@ -100,6 +102,37 @@ export class SuiteRelease extends WorkerEntrypoint<Env> {
       const stored: StoredKey = { app_id: id, public_key: key, source: 'attached', created_at: new Date().toISOString(), created_by: user.email };
       await saveKey(this.env, id, stored, null);
       await audit(this.env, { action: 'key-attach', app_id: id, actor: user.email, source: 'attached', public_key: key, via: VIA }).catch((err) => console.error('audit', err));
+      return describe(this.env, id);
+    });
+  }
+
+  /**
+   * Replace the public key of an application (since 0.18.0): only when `previous` is the key it has now, so the Suite
+   * never replaces a key it did not see. The old key is retired as the page retires it (saveKey: keys-retired/), and the
+   * audit log says `key-replace`, `via: "suite"`. Releases signed with the old key stay published; a controller that
+   * carries the old key takes no release signed with the new one until it is given the new key.
+   */
+  replaceKey(appId: string, publicKey: string, previous: string, actor: SuiteActor) {
+    return guard(async () => {
+      const id = s1AppId(appId);
+      if (!(await folderExists(this.env, id))) throw new HttpError(404, `${id} does not exist.`, 'appId');
+      let key: string;
+      try {
+        key = await checkedPublicKey(String(publicKey));
+      } catch (err) {
+        if (err instanceof KeyFormatError) throw new HttpError(422, err.message, 'publicKey');
+        throw err;
+      }
+      const existing = await loadKey(this.env, id);
+      if (!existing) throw new HttpError(409, `The application ${id} has no public key yet: attach one.`, 'publicKey');
+      if (existing.value.public_key.toUpperCase() !== String(previous).toUpperCase()) {
+        throw new HttpError(409, `The public key of ${id} is not the one named as the key to replace. Reload and look again.`, 'publicKey');
+      }
+      if (existing.value.public_key.toUpperCase() === key.toUpperCase()) throw new HttpError(409, `${id} has this public key already.`, 'publicKey');
+      const user = userOf(actor);
+      const stored: StoredKey = { app_id: id, public_key: key, source: 'attached', created_at: new Date().toISOString(), created_by: user.email };
+      await saveKey(this.env, id, stored, existing);
+      await audit(this.env, { action: 'key-replace', app_id: id, actor: user.email, source: 'attached', public_key: key, via: VIA }).catch((err) => console.error('audit', err));
       return describe(this.env, id);
     });
   }
