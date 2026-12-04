@@ -14,10 +14,11 @@ import { appIdProblem } from './source.js';
 import { CONTROLLERS, formDialog, formValues } from './ui.js';
 
 /**
- * The bucket's two hosts (cloud-r2-distribution.md §2.1), for when the Worker does not send
- * its DISTRIBUTION_URLS; the first is the default. The Worker refuses any other.
+ * The bucket's host (cloud-r2-distribution.md §2.1), for when the Worker does not send its
+ * DISTRIBUTION_URLS; the first is the default. The Worker refuses any other. Only
+ * deploy.gocontroll.tech since 2026-12-04: the R2 custom domain deploy.gocontroll.com was removed.
  */
-export const DEFAULT_DISTRIBUTION_URLS = ['https://deploy.gocontroll.tech', 'https://deploy.gocontroll.com'];
+export const DEFAULT_DISTRIBUTION_URLS = ['https://deploy.gocontroll.tech'];
 
 const HINTS = {
   S1: 'The App ID the controllers carry: 1–32 characters, no spaces and no "/". It names the folder and goes into every container header.',
@@ -55,7 +56,8 @@ export async function newApplication(opts) {
         ${customers.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>`, '', 'Customers are managed in the CRM.')}
       <div data-host>
       ${field('Distribution host', (id) => `<select id="${id}" name="distributionUrl">${dists.map((u, i) => `<option value="${esc(u)}"${i === 0 ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select>`,
-        '', 'The binary URLs in its manifest start with it, and its controllers carry the same one. Both hosts serve the same bucket; it can be moved later on the application\'s page.')}
+        '', `The binary URLs in its manifest start with it, and its controllers carry the same one.${dists.length > 1
+          ? ' Every host serves the same bucket; it can be moved later on the application\'s page.' : ''}`)}
       </div>`,
     onOpen: (form) => {
       const appHint = /** @type {HTMLElement} */ (form.querySelector('[data-appid-hint]'));

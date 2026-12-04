@@ -20,7 +20,7 @@
 import type { Env, User } from './env';
 import {
   binaryKey, binaryUrl, compareVersions, distributionUrls, folderDistribution, installableVersions, latestOf, manifestKey, manifestKind,
-  manifestLatestOf, newestNotWithdrawn, putBinary, readManifest, s1Entries, writeManifest,
+  manifestLatestOf, newestNotWithdrawn, putBinary, readManifest, retiredDistributionUrls, s1Entries, writeManifest,
 } from './bucket';
 import { z } from 'zod';
 import {
@@ -310,17 +310,25 @@ export async function publish(env: Env, user: User, form: FormData, logged: Reco
     throw new HttpError(409, `Version ${version} is already published (${s.release_date || 'date unknown'}: ${s.description || 'no description'}). Raise the version number, or replace it on purpose.`, 'version');
   }
 
-  // Never two hosts in one manifest (§2.1): an existing folder keeps the host it names.
+  // Never two hosts in one manifest (§2.1): an existing folder keeps the host it names. One on a
+  // host that is not (any more) a DISTRIBUTION_URL (deploy.gocontroll.com since 2026-12-04, a
+  // RETIRED_DISTRIBUTION_URL) gets nothing until it is moved with Change…; never another host silently.
   const entries = s1Entries(doc);
+  const retired = retiredDistributionUrls(env.RETIRED_DISTRIBUTION_URLS, bases);
+  const moveFirst = ` Move ${appId} to ${bases[0] ?? 'a distribution URL'} with Change… next to Distribution host on its page in Deploy, then publish.`;
   let distribution: string;
   if (entries.length) {
     const named = folderDistribution(entries, latestOf(doc, 's1')).distributionUrl;
     if (!named || !bases.includes(named)) {
-      throw fail(422, `The manifest of ${appId} names ${named ?? 'no valid URL'}, which is not one of this bucket’s distribution URLs (${bases.join(', ')}).`);
+      throw fail(422, `The manifest of ${appId} names ${named ?? 'no valid URL'}, which is not one of this bucket’s distribution URLs (${bases.join(', ')}).${
+        named && retired.includes(named) ? moveFirst : ''}`);
     }
     distribution = named;
-  } else if (settings?.distribution_url && bases.includes(settings.distribution_url)) {
+  } else if (settings?.distribution_url) {
     // A folder made here (POST /api/folders) chose its host then.
+    if (!bases.includes(settings.distribution_url)) {
+      throw fail(422, `${appId} is set to ${settings.distribution_url}, which is not one of this bucket’s distribution URLs (${bases.join(', ')}).${moveFirst}`);
+    }
     distribution = settings.distribution_url;
   } else {
     const field = form.get('distributionUrl');

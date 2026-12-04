@@ -31,8 +31,9 @@ enabled = true
 crons = ["17 2 * * *"]
 
 # The distribution bucket. S1: <APP_ID>/manifest.json and <APP_ID>/<APP_ID>-<version>.bin,
-# public on https://deploy.gocontroll.com (R2 custom domain) and https://deploy.gocontroll.tech
-# (Worker gocontroll-deploy). Linux (M1, L4, HMI1, go-deploy): <APP_ID>/manifest.json (root) and
+# public only on https://deploy.gocontroll.tech (Worker gocontroll-deploy,
+# GOcontroll-Deployment-Tool/worker). Its R2 custom domain deploy.gocontroll.com was removed on
+# 2026-12-04 (the owner). Linux (M1, L4, HMI1, go-deploy): <APP_ID>/manifest.json (root) and
 # <APP_ID>/v<version>/update.tar.gz + manifest.json, as the CI pipeline writes them (src/linux.ts).
 # Publishing writes the release first, then the manifest. Only the protected folder
 # delete (DELETE /api/folders/:appId, src/delete.ts) removes objects, always archived to STATE
@@ -148,9 +149,16 @@ POLICY_AUD = "d26a80ee243ca5eaba619953d0c51f870d5f23fa2c579ce5c1b8c1cab69cab10"
 DEPLOY_GROUPS = "b5877d29-e509-40b2-9784-17e649996f1f" # Entra group "CF_Deploy"
 # The distribution URLs of the bucket (comma-separated): the only bases a manifest URL may
 # have. The first is the one a NEW folder gets; an existing folder keeps the host its
-# manifest names (never two hosts in one manifest, cloud-r2-distribution.md §2.1).
-DISTRIBUTION_URLS = "https://deploy.gocontroll.tech,https://deploy.gocontroll.com"
+# manifest names (never two hosts in one manifest, cloud-r2-distribution.md §2.1). Since
+# 2026-12-04 (the owner) only deploy.gocontroll.tech, the Worker gocontroll-deploy.
+DISTRIBUTION_URLS = "https://deploy.gocontroll.tech"
+# Hosts that served the bucket once and no longer do (comma-separated): deploy.gocontroll.com,
+# the R2 custom domain removed on 2026-12-04. A manifest URL on one is still read as an object
+# of this bucket, and Change… on the application's page moves it to a DISTRIBUTION_URL;
+# nothing is created on it or published there (src/distribution.ts, src/release.ts).
+RETIRED_DISTRIBUTION_URLS = "https://deploy.gocontroll.com"
 # The hostnames whose requests count as downloads (Cloudflare GraphQL Analytics).
+# deploy.gocontroll.com stays for the counts of the days before 2026-12-04.
 DOWNLOAD_HOSTS = "deploy.gocontroll.com,deploy.gocontroll.tech"
 # The hosts of the firmware bucket (manifests hold paths relative to the host); the first one is
 # what links on the Firmware tab use.

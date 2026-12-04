@@ -25,7 +25,7 @@
 import type { Env } from './env';
 import {
   compareVersions, distributionUrls, folderDistribution, installableVersions, latestOf, linuxEntries, listBucket, listFolder, manifestKey,
-  manifestKind, manifestLatestOf, objectKeyForUrl, readManifest, readStoredHeader, s1Entries, urlDigest, type FolderKind,
+  manifestKind, manifestLatestOf, objectKeyForUrl, readManifest, readStoredHeader, retiredDistributionUrls, s1Entries, urlDigest, type FolderKind,
 } from './bucket';
 import { customerNames, projectCustomers } from './business';
 import { dayCounts, fileDownloads, lastDays, loadWindow, type DayCounts } from './downloads';
@@ -298,6 +298,9 @@ export async function folderIdentity(env: Env, appId: string): Promise<{ custome
 
 export async function folderDetail(env: Env, appId: string, days = 30) {
   const bases = distributionUrls(env.DISTRIBUTION_URLS);
+  // A URL on a retired host (deploy.gocontroll.com until 2026-12-04) still names an object of the bucket:
+  // its header is read as ever, and the page says the application must move (distributionUrl not in distributionUrls).
+  const readable = [...bases, ...retiredDistributionUrls(env.RETIRED_DISTRIBUTION_URLS, bases)];
   const [manifest, objects, key, settings, groups, window, deleting] = await Promise.all([
     readManifest(env.DEPLOY_BUCKET, appId),
     listFolder(env.DEPLOY_BUCKET, appId),
@@ -323,7 +326,7 @@ export async function folderDetail(env: Env, appId: string, days = 30) {
   const perFile = window.configured ? fileDownloads(window, appId) : null;
 
   const releases = await Promise.all(entries.map(async (e) => {
-    const objectKey = objectKeyForUrl(e.url, bases);
+    const objectKey = objectKeyForUrl(e.url, readable);
     if (objectKey) namedKeys.add(objectKey);
     const obj = objectKey ? byKey.get(objectKey) : undefined;
     let header = null;

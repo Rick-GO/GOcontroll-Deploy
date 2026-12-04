@@ -31,6 +31,15 @@ export function distributionUrls(value: string | undefined): string[] {
   return (value || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
 }
 
+/**
+ * The hosts that served the bucket once and no longer do (RETIRED_DISTRIBUTION_URLS: deploy.gocontroll.com,
+ * removed on 2026-12-04), without any that is one of `bases` again. A manifest URL on one still names an
+ * object of the bucket: Deploy reads it and moves it to one of `bases`, but never writes a URL on it.
+ */
+export function retiredDistributionUrls(value: string | undefined, bases: string[]): string[] {
+  return distributionUrls(value).filter((u) => !bases.includes(u));
+}
+
 /** Sort key that puts 0.0.10 after 0.0.9; shapes that are not three numbers sort last. */
 export function compareVersions(a: string, b: string): number {
   const pa = /^\d+\.\d+\.\d+$/.test(a) ? a.split('.').map(Number) : null;

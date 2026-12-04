@@ -8,6 +8,7 @@ import { AdminApi, TOOLS, exportScope } from '../src/admin-api';
 import { AdminError } from '../src/lib/admin-contract';
 import { downloadLogKey } from '../src/images-format';
 import { APP_VERSION } from '../src/version';
+import pkg from '../package.json';
 import { controller, customer, putManifest } from './helpers';
 
 const ACTOR = { email: 'admin@gocontroll.com', name: 'An Admin', client: 'Claude' };
@@ -28,6 +29,8 @@ const TODAY = iso(Date.now()).slice(0, 10);
 const ACTIVITY_DAY = iso(Date.now() - 60 * DAY).slice(0, 10);
 const LONG_CHANGELOG = `First ${'x'.repeat(400)}`;
 const TECH = 'https://deploy.gocontroll.tech';
+// The R2 custom domain that served the bucket until 2026-12-04: a controller that was never moved still
+// reports it (rollout finds those), and the log holds the moves away from it.
 const COM = 'https://deploy.gocontroll.com';
 
 let acme: number;
@@ -122,6 +125,8 @@ describe('describe', () => {
   test('contract 1, names unique and snake_case, every input an object, attention and customer there, only reads', () => {
     const d = api().describe();
     expect(d).toMatchObject({ contract: 1, id: 'deploy', title: 'Deploy', version: APP_VERSION, url: 'https://deploy.gocontroll.tools', scopes: ['deploy'] });
+    // src/version.ts and package.json are bumped together (0.18.0 went out with src/version.ts still on 0.17.0).
+    expect(APP_VERSION).toBe(pkg.version);
     const names = d.tools.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
     for (const t of d.tools) {

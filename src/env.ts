@@ -13,6 +13,7 @@ export interface Env {
   DEPLOY_GROUPS: string;   // Entra group object IDs that may use Deploy; empty: nobody
 
   DISTRIBUTION_URLS: string; // allowed bases of manifest URLs; the first one for a new folder
+  RETIRED_DISTRIBUTION_URLS?: string; // hosts that served the bucket once (deploy.gocontroll.com until 2026-12-04): read and moved away from, never written to
   DOWNLOAD_HOSTS: string;    // hostnames counted as downloads
   FIRMWARE_URLS: string;     // hosts of the firmware bucket; the first one for links
   IMAGES_URL: string;        // the download site of the images bucket; the only origin of a sign-in link (src/images-mail.ts)

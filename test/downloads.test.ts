@@ -89,7 +89,8 @@ describe('with a token', () => {
     const now = Date.parse('2031-03-15T12:00:00Z');
     const mock = mockCloudflare(groupsFor(id));
     const first = await loadWindow(withToken, 30, now);
-    // 7 stored days + today, each over two zones.
+    // 7 stored days + today, each over two zones: DOWNLOAD_HOSTS keeps deploy.gocontroll.com (no distribution host since
+    // 2026-12-04) for the counts of the days before.
     expect(mock.graphql.length).toBe(16);
     expect(new Set(mock.graphql.map((g) => g.zoneTag))).toEqual(new Set(['zone-gocontroll.com', 'zone-gocontroll.tech']));
     expect(mock.graphql.find((g) => g.zoneTag === 'zone-gocontroll.com')!.hosts).toEqual(['deploy.gocontroll.com']);

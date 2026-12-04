@@ -56,12 +56,22 @@ describe('a new folder', () => {
     expect(JSON.parse((await manifest(id)).text).binaries['1.0.0'].description).toBe(text.trim());
   });
 
-  test('another distribution URL of the bucket may be chosen; one outside it is refused', async () => {
+  test('the host is deploy.gocontroll.tech; the retired deploy.gocontroll.com and a host outside the bucket are refused, nothing written', async () => {
     const id = appId();
-    const res = await release(id, '1.0.0', { distributionUrl: 'https://deploy.gocontroll.com/' });
-    expect(res.body.binaryUrl.startsWith(`https://deploy.gocontroll.com/${id}/`)).toBe(true);
-    const bad = await release(appId(), '1.0.0', { distributionUrl: 'https://evil.example' });
-    expect(bad.status).toBe(422);
+    const res = await release(id, '1.0.0', { distributionUrl: 'https://deploy.gocontroll.tech/' });
+    expect(res.body.binaryUrl.startsWith(`https://deploy.gocontroll.tech/${id}/`)).toBe(true);
+    for (const distributionUrl of ['https://deploy.gocontroll.com', 'https://evil.example']) {
+      const other = appId();
+      const bad = await release(other, '1.0.0', { distributionUrl });
+      expect([bad.status, bad.body.field]).toEqual([422, 'distributionUrl']);
+      expect((await env.DEPLOY_BUCKET.list({ prefix: `${other}/` })).objects).toEqual([]);
+    }
+  });
+
+  test('with more than one DISTRIBUTION_URL another one may be chosen', async () => {
+    const id = appId();
+    const res = await release(id, '1.0.0', { distributionUrl: 'https://second.example/' }, { DISTRIBUTION_URLS: 'https://deploy.gocontroll.tech,https://second.example' });
+    expect(res.body.binaryUrl.startsWith(`https://second.example/${id}/`)).toBe(true);
   });
 
   test('description is mandatory; a payload must be zlib; version and App ID are checked', async () => {
@@ -168,24 +178,40 @@ describe('an existing folder', () => {
   });
 
   test('unknown manifest fields are kept; the host its URLs name is kept (never two hosts)', async () => {
+    // Two distribution URLs, so that another one could be asked for.
+    const twoHosts = { DISTRIBUTION_URLS: 'https://deploy.gocontroll.tech,https://second.example' };
     const id = appId();
     await putManifest(id, {
       application_id: id, latest: '0.0.1', latest_only: true, note: { keep: 'me' },
-      binaries: { '0.0.1': { url: `https://deploy.gocontroll.com/${id}/${id}-0.0.1.bin`, release_date: '2026-01-01', description: 'Old', extra: 1 } },
+      binaries: { '0.0.1': { url: `https://second.example/${id}/${id}-0.0.1.bin`, release_date: '2026-01-01', description: 'Old', extra: 1 } },
     });
-    const res = await release(id, '0.0.2', { distributionUrl: 'https://deploy.gocontroll.tech' });
+    const res = await release(id, '0.0.2', { distributionUrl: 'https://deploy.gocontroll.tech' }, twoHosts);
     expect(res.status).toBe(200);
-    expect(res.body.binaryUrl.startsWith('https://deploy.gocontroll.com/')).toBe(true);
+    expect(res.body.binaryUrl.startsWith('https://second.example/')).toBe(true);
     const doc = JSON.parse((await manifest(id)).text);
     expect(doc.latest_only).toBe(true);
     expect(doc.note).toEqual({ keep: 'me' });
-    expect(doc.binaries['0.0.1']).toEqual({ url: `https://deploy.gocontroll.com/${id}/${id}-0.0.1.bin`, release_date: '2026-01-01', description: 'Old', extra: 1 });
+    expect(doc.binaries['0.0.1']).toEqual({ url: `https://second.example/${id}/${id}-0.0.1.bin`, release_date: '2026-01-01', description: 'Old', extra: 1 });
+  });
+
+  test('a manifest on the retired deploy.gocontroll.com gets no release (move it first); nothing written', async () => {
+    const id = appId();
+    const old = { application_id: id, latest: '0.0.1', binaries: { '0.0.1': { url: `https://deploy.gocontroll.com/${id}/${id}-0.0.1.bin`, release_date: '', description: 'Old' } } };
+    await putManifest(id, old);
+    const res = await release(id, '0.0.2', { distributionUrl: 'https://deploy.gocontroll.tech' });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe(`The manifest of ${id} names https://deploy.gocontroll.com, which is not one of this bucket’s distribution URLs (https://deploy.gocontroll.tech). `
+      + `Move ${id} to https://deploy.gocontroll.tech with Change… next to Distribution host on its page in Deploy, then publish.`);
+    expect(JSON.parse((await manifest(id)).text)).toEqual(old);
+    expect(await env.DEPLOY_BUCKET.head(`${id}/${id}-0.0.2.bin`)).toBeNull();
   });
 
   test('a manifest naming a host outside the bucket, or one that cannot be read, is refused', async () => {
     const id = appId();
     await putManifest(id, { application_id: id, latest: '0.0.1', binaries: { '0.0.1': { url: `https://elsewhere.example/${id}/a.bin`, release_date: '', description: '' } } });
-    expect((await release(id, '0.0.2')).status).toBe(422);
+    const outside = await release(id, '0.0.2');
+    expect(outside.status).toBe(422);
+    expect(outside.body.error).not.toContain('Change…'); // not the bucket's: Deploy cannot move it either
     const broken = appId();
     await env.DEPLOY_BUCKET.put(`${broken}/manifest.json`, '{ not json');
     expect((await release(broken, '0.0.2')).status).toBe(422);

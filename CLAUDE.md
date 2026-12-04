@@ -1,6 +1,18 @@
 # GOcontroll-Deploy — architectuur en werkregels
 
 ## Stand
+- **0.19.0 (2026-12-04, nog niet gedeployd; terugweg `69e1d298-dcae-42df-af25-1122d213bd5b`, 0.18.0)**: **alleen nog
+  `deploy.gocontroll.tech`** als distributiehost (besluit eigenaar 2026-12-04: de R2-custom-domain `deploy.gocontroll.com`
+  van `gocontroll-deploy` is die dag verwijderd; .tech = Worker `gocontroll-deploy`, `GOcontroll-Deployment-Tool/worker`).
+  `DISTRIBUTION_URLS` en `DEFAULT_DISTRIBUTION_URLS` (`public/js/newapp.js`) alleen .tech: geen nieuwe applicatie en geen
+  publicatie op .com. Nieuwe var **`RETIRED_DISTRIBUTION_URLS`** (`https://deploy.gocontroll.com`): een map waarvan
+  manifest of settings die nog noemen blijft leesbaar (header via `objectKeyForUrl` met .com erbij, pagina toont een
+  foutmelding "not a distribution host … any more"), publiceren erin = 422 met "Move … with Change…" (niets geschreven;
+  ook een map met alleen settings op een host buiten `DISTRIBUTION_URLS`, voorheen viel die stil terug op de eerste),
+  *Change…* verplaatst hem naar .tech; nooit naar .com. Vooraf gecontroleerd (door de aanvrager): geen S1-applicatie,
+  manifest of controller noemde .com nog. `DOWNLOAD_HOSTS` houdt .com (tellingen van de dagen ervoor). `src/version.ts`
+  stond op 0.17.0 bij 0.18.0; een test houdt hem nu gelijk aan `package.json`. Terug: `npx wrangler rollback
+  69e1d298-dcae-42df-af25-1122d213bd5b` (biedt .com weer aan, een host die niets meer serveert; alleen bij een fout).
 - **0.18.0 (2026-12-03, live sinds 2026-12-03, `69e1d298-dcae-42df-af25-1122d213bd5b`; terugweg `efb98bc4-e93b-483e-813f-3cff47dd488e`, 0.17.0)**:
   `SuiteRelease.replaceKey(appId, publicKey, previous, actor)` (wens eigenaar: een project van de Suite maakt zijn
   sleutelpaar in zijn eigenschappen, een nieuw paar na een nadrukkelijke waarschuwing). **Alleen over de sleutel die de
@@ -168,7 +180,8 @@
   logregel; de enige niet-ingetrokken release intrekken = 422. `public/js/policy.js` rekent hetzelfde als `src/bucket.ts` (`test/pages.test.ts` houdt ze gelijk).
 - S1 publiceren: binary eerst, dan manifest (etag-conditioneel, 409 bij race); onbekende manifestvelden blijven;
   `?v=` = eerste 16 hex van de payload-SHA-256; een bestaande map houdt de host die zijn manifest noemt (nooit twee
-  hosts, §2.1); van host wisselen alleen voor het hele manifest tegelijk (`src/distribution.ts`, etag-conditioneel, vorige manifest
+  hosts, §2.1), en een host buiten `DISTRIBUTION_URLS` (manifest of settings) = 422 tot hij verplaatst is, nooit stil een
+  andere host; van host wisselen alleen voor het hele manifest tegelijk (`src/distribution.ts`, etag-conditioneel, vorige manifest
   in de logregel `distribution`); een Linux-map (`versions[]` of settings M1/L4/HMI1) = 422 (die neemt Linux-releases); map met public key =
   alleen gesigneerd met de private key daarvan: in de browser gesigneerd, door de Worker gecontroleerd (zie *Sleutels*).
 - **Alleen de beveiligde map-delete** (`DELETE /api/folders/:appId`, `src/delete.ts`) verwijdert objecten uit
@@ -298,8 +311,12 @@
 - Applications toont per applicatie alleen óf er een public key is (sinds 0.9.1, wens gebruiker: niet de key zelf); de key staat
   op de applicatiepagina (kopiëren, `.pub`). `/api/overview` geeft `publicKey` nog wel: de Key generator kiest daarmee de
   applicaties zonder key.
-- Distributiehost (S1): *Change…* op de applicatiepagina zet elke URL van het manifest op een andere host uit
-  `DISTRIBUTION_URLS` (beide hosts = dezelfde bucket); een map zonder releases krijgt alleen de host in zijn settings.
+- Distributiehost (S1): **sinds 2026-12-04 alleen `https://deploy.gocontroll.tech`** (Worker `gocontroll-deploy`,
+  `GOcontroll-Deployment-Tool/worker`); de R2-custom-domain `deploy.gocontroll.com` is die dag verwijderd (de eigenaar) en
+  staat in `RETIRED_DISTRIBUTION_URLS`: lezen en wegverplaatsen ja, aanmaken, publiceren of ernaartoe verplaatsen nooit.
+  *Change…* op de applicatiepagina zet elke URL van het manifest op een host uit `DISTRIBUTION_URLS` (alle hosts =
+  dezelfde bucket; een URL op een retired host mag mee); een map zonder releases krijgt alleen de host in zijn settings.
+  De pagina meldt een map op een host buiten `DISTRIBUTION_URLS` (`hostNotice` in `public/js/folder.js`).
 - Installeerbare versies (S1, kaart Releases): regel *Installable* met de versies, kolom *Install* (Installable /
   Withdrawn, ingetrokken rij grijs en doorgestreept), per release *Withdraw…* (altijd bevestigen) of *Restore* (alleen
   bevestigen als hij weer latest wordt). Zie *Formaten*.
@@ -362,6 +379,8 @@
 - Cloudflare GraphQL Analytics, alleen met de binding `CF_API_TOKEN` (store `DEPLOY_CF_API_TOKEN`: Zone Analytics Read +
   Zone Read op `gocontroll.com` en `gocontroll.tech`). **Staat nog niet in `wrangler.toml`**: een binding naar een
   ontbrekend secret breekt de deploy. Eerst maakt de gebruiker het secret, dan de binding (README → *Download counts*).
+- `DOWNLOAD_HOSTS` houdt `deploy.gocontroll.com` na het verwijderen op 2026-12-04 (keuze 0.19.0): de tellingen van de dagen
+  ervoor; daarna telt die host niets.
 - Afgeronde dagen gaan naar `downloads/<dag>.json`: dagelijks via de cron (`17 2 * * *`, `scheduled()` →
   `collectMissingDays`) én bij het bekijken, max. 7 per run of request; vandaag altijd live. Zonder `CF_API_TOKEN` doet
   de cron niets. Tests mocken Cloudflare altijd.

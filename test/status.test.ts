@@ -50,7 +50,8 @@ describe('GET /api/overview', () => {
     expect(body.totals.releases).toBe(body.folders.reduce((n: number, x: any) => n + x.releases, 0));
     expect(body.totals.controllers).toBe(body.folders.reduce((n: number, x: any) => n + x.controllers.total, 0));
     expect(body.downloads).toEqual({ configured: false, last7: null, last30: null });
-    expect(body.distributionUrls).toEqual(['https://deploy.gocontroll.tech', 'https://deploy.gocontroll.com']);
+    // One host since 2026-12-04: the R2 custom domain deploy.gocontroll.com was removed (the owner).
+    expect(body.distributionUrls).toEqual(['https://deploy.gocontroll.tech']);
   });
 
   test('customer: manual wins over controllers, controllers over project', async () => {
@@ -123,7 +124,7 @@ describe('GET /api/folders/:appId', () => {
     expect(r.url).toBe(`https://deploy.gocontroll.tech/${id}/${id}-1.1.0.bin?v=${r.header.sha256.slice(0, 16)}`);
   });
 
-  test('a manifest that names a missing binary, a stale digest, mixed hosts, an unsigned release under a key', async () => {
+  test('a manifest that names a missing binary, a stale digest, mixed hosts (the latest on the retired deploy.gocontroll.com, still read), an unsigned release under a key', async () => {
     const id = appId('F');
     const container = await unsignedContainer(id, '1.0.0');
     await env.DEPLOY_BUCKET.put(`${id}/${id}-1.0.0.bin`, container);
@@ -139,10 +140,12 @@ describe('GET /api/folders/:appId', () => {
     const body = await ok('GET', `/api/folders/${id}`);
     expect(body.mixedHosts).toBe(true);
     expect(body.distributionUrl).toBe('https://deploy.gocontroll.com');
+    expect(body.distributionUrls).toEqual(['https://deploy.gocontroll.tech']);
     const [stale, gone, outside] = body.releases;
-    expect(stale).toMatchObject({ version: '1.0.0', digestMatches: false, keyMatches: false, headerError: null, header: { signed: false } });
+    expect(stale).toMatchObject({ version: '1.0.0', objectKey: `${id}/${id}-1.0.0.bin`, digestMatches: false, keyMatches: false, headerError: null, header: { signed: false } });
     expect(gone).toMatchObject({ version: '0.9.0', header: null, headerError: 'The binary is not in the bucket.', digestMatches: null, size: null });
-    expect(outside).toMatchObject({ version: '0.8.0', objectKey: null, header: null });
+    expect(outside).toMatchObject({ version: '0.8.0', objectKey: null, header: null, headerError: 'The URL is outside this bucket’s distribution URLs.' });
+    expect(body.otherObjects).toEqual([]);
   });
 
   test('a Linux folder: its versions, tarballs not counted as other objects', async () => {

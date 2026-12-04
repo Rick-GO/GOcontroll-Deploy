@@ -95,7 +95,7 @@ function applicationItem(f: FolderSummary) {
   };
 }
 
-/** "deploy.gocontroll.com" of a distribution URL or a bare host name, lower case; null when it is neither. */
+/** "deploy.gocontroll.tech" of a distribution URL or a bare host name, lower case; null when it is neither. */
 function hostOf(value: string | null | undefined): string | null {
   const v = value?.trim();
   if (!v) return null;
@@ -596,11 +596,11 @@ export const TOOLS: AdminTool<Env>[] = [
   {
     name: 'rollout',
     title: 'Which controllers lag behind, per host',
-    description: 'Per application with controllers: how many run the latest release, how many do not, the versions they run and the distribution hosts they fetch from (as the controllers report them), most behind first, plus totals per host. Use for "is everybody updated" and "who still fetches from deploy.gocontroll.com". host keeps only the controllers on that host; all adds the applications that are fully up to date. Up to date here means exactly the latest release: moduline_updates_pending counts a controller on a newer version as up to date too, so the two can differ.',
+    description: 'Per application with controllers: how many run the latest release, how many do not, the versions they run and the distribution hosts they fetch from (as the controllers report them), most behind first, plus totals per host. Use for "is everybody updated" and "who still points at deploy.gocontroll.com" (that host no longer serves the bucket since 2026-12-04; deploy.gocontroll.tech is the only one). host keeps only the controllers on that host; all adds the applications that are fully up to date. Up to date here means exactly the latest release: moduline_updates_pending counts a controller on a newer version as up to date too, so the two can differ.',
     input: {
       type: 'object',
       properties: {
-        host: { type: 'string', maxLength: 200, description: 'Only the controllers that fetch from this distribution host, e.g. deploy.gocontroll.com (a URL works too).' },
+        host: { type: 'string', maxLength: 200, description: 'Only the controllers that fetch from this distribution host, e.g. deploy.gocontroll.tech (a URL works too).' },
         all: { type: 'boolean', description: 'Also the applications without a controller behind.' },
         limit: LIMIT_ARG,
       },

@@ -181,6 +181,7 @@ function summaryHtml(d, releases) {
       installs only binaries under that host, so not every controller can install every release. Move the App ID to one host
       with Change… next to Distribution host.</div>` : ''}
     ${d.manifestError ? `<div class="notice err">The manifest cannot be read: ${esc(d.manifestError)}</div>` : ''}
+    ${hostNotice(d)}
     ${latestNotice(d)}
     <dl class="facts">
       <div class="span-2"><dt>Customer</dt><dd>${customerText(d.customer)} <button type="button" class="link-btn" data-act="customer">Change…</button></dd></div>
@@ -219,6 +220,19 @@ function latestNotice(d) {
 /** The bucket's distribution URLs, the first the default. @param {FolderDetail} d */
 const hostChoices = (d) => (d.distributionUrls?.length ? d.distributionUrls : DEFAULT_DISTRIBUTION_URLS);
 
+/**
+ * An S1 application on a host that is not (any more) one of the bucket's, such as deploy.gocontroll.com (removed on
+ * 2026-12-04): its controllers cannot download there, and the Worker publishes nothing into it until it moves.
+ * @param {FolderDetail} d
+ */
+function hostNotice(d) {
+  if (flavour(d) !== 's1' || !d.distributionUrl || d.manifestError || hostChoices(d).includes(d.distributionUrl)) return '';
+  return `<div class="notice err"><span class="mono">${esc(hostOf(d.distributionUrl))}</span> is not a distribution host of the bucket (any more):
+    controllers cannot download the releases of this application there, and nothing is published into it until it is moved. Move it to
+    <span class="mono">${esc(hostOf(hostChoices(d)[0]))}</span> with Change… next to Distribution host, and give its controllers that host
+    (CONFIG 0x35) and its .cred file.</div>`;
+}
+
 /** Whether an S1 folder with a host can move to another one. @param {FolderDetail} d */
 const canMoveHost = (d) => flavour(d) === 's1' && Boolean(d.distributionUrl) && !d.manifestError
   && (d.mixedHosts || hostChoices(d).some((u) => u !== d.distributionUrl));
@@ -240,8 +254,9 @@ async function changeHost(d, done) {
     narrow: true,
     body: `${field('Distribution host', (id) => `<select id="${id}" name="distributionUrl">${choices.map((u) => `<option value="${esc(u)}"${u === pick ? ' selected' : ''}>${esc(u)}${
         u === d.distributionUrl ? ' (now)' : ''}</option>`).join('')}</select>`)}
-      <p class="text">Every URL in the manifest moves to this host in one go. The binaries stay where they are (both hosts serve the same bucket), and so
-        do their signatures and <span class="mono">?v=</span>. The previous manifest is kept in the log; moving back works the same way.</p>
+      <p class="text">Every URL in the manifest moves to this host in one go. The binaries stay where they are (the same objects in the bucket), and so
+        do their signatures and <span class="mono">?v=</span>. The previous manifest is kept in the log${
+        d.distributionUrl && choices.includes(d.distributionUrl) ? '; moving back works the same way' : ''}.</p>
       <div class="notice warn">The Deployment Tool installs a release only under the controller's own distribution URL (CONFIG 0x35). Give the
         controllers of this App ID the new host, and set <span class="mono">distribution_url</span> in its .cred file to it.</div>
       ${hosts.length ? `<p class="hint">The controllers report: ${hosts.map((h) => `<span class="mono">${esc(hostOf(h.url))}</span> (${fmtCount(h.count)})`).join(', ')}.</p>` : ''}`,

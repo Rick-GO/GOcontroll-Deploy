@@ -1,14 +1,18 @@
 // Moving an S1 application to another distribution host (cloud-r2-distribution.md §2.1, step 2):
-// the host of every URL in its manifest, in one conditional write. Both hosts serve the same
-// bucket, so no binary moves; the path, `?v=`, the signatures and the hashes stay as they are, and
+// the host of every URL in its manifest, in one conditional write. Every host is a host of the
+// same bucket, so no binary moves; the path, `?v=`, the signatures and the hashes stay as they are, and
 // so does every `withdrawn` (§3); `latest` is the newest release that is not withdrawn and
 // `min_version` is dropped, as after every write of Deploy.
 // Step 1 (CONFIG 0x35 of its controllers) and step 3 (distribution_url in its .cred file) are the
 // Deployment Tool's. A folder without releases only gets the host its first release takes.
+// The move goes to a DISTRIBUTION_URL only; a URL on a retired host of the bucket
+// (RETIRED_DISTRIBUTION_URLS: deploy.gocontroll.com, removed on 2026-12-04) moves away from it like
+// any other, since it names the same object, but nothing moves to it.
 
 import type { Env, User } from './env';
 import {
-  distributionUrls, folderDistribution, latestOf, manifestKind, manifestLatestOf, readManifest, s1Entries, settleLatest, urlBase, writeManifest,
+  distributionUrls, folderDistribution, latestOf, manifestKind, manifestLatestOf, readManifest, retiredDistributionUrls, s1Entries, settleLatest, urlBase,
+  writeManifest,
 } from './bucket';
 import { deleteUnderWay } from './delete';
 import { HttpError } from './lib/http';
@@ -23,6 +27,7 @@ export interface MoveResult {
 
 export async function moveDistribution(env: Env, user: User, appId: string, target: string): Promise<MoveResult> {
   const bases = distributionUrls(env.DISTRIBUTION_URLS);
+  const known = [...bases, ...retiredDistributionUrls(env.RETIRED_DISTRIBUTION_URLS, bases)];
   const to = target.trim().replace(/\/+$/, '');
   if (!bases.includes(to)) throw new HttpError(422, `The distribution URL must be one of ${bases.join(', ')}.`, 'distributionUrl');
 
@@ -43,14 +48,14 @@ export async function moveDistribution(env: Env, user: User, appId: string, targ
   if (!entries.length && !own) throw new HttpError(404, `There is no S1 application ${appId}.`);
   const previous = entries.length ? folderDistribution(entries, latestOf(doc, 's1')).distributionUrl : own?.distribution_url ?? null;
 
-  // Every URL must be one of the bucket's own: a URL elsewhere is not Deploy's to rewrite.
+  // Every URL must be one of the bucket's own (a retired host too): a URL elsewhere is not Deploy's to rewrite.
   let moved = 0;
   for (const [version, entry] of Object.entries((doc.binaries ?? {}) as Record<string, unknown>)) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const e = entry as Record<string, unknown>;
     const url = typeof e.url === 'string' ? e.url : '';
     const base = urlBase(url);
-    if (!base || !bases.includes(base)) {
+    if (!base || !known.includes(base)) {
       throw new HttpError(422, `The URL of ${version} (${url || 'none'}) is not on one of this bucket’s distribution URLs; Deploy does not change the manifest.`);
     }
     if (base === to) continue;

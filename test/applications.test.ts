@@ -19,35 +19,40 @@ describe('POST /api/folders', () => {
   test('creates settings only; the folder shows on the overview and its page, and its first release takes the chosen host', async () => {
     const id = appId('N');
     const cu = await customer(`New app customer ${id}`);
-    expect(await ok('POST', '/api/folders', { appId: id, customerId: cu, controller: 'S1', distributionUrl: 'https://deploy.gocontroll.com' }, 201)).toEqual({ appId: id });
+    expect(await ok('POST', '/api/folders', { appId: id, customerId: cu, controller: 'S1', distributionUrl: 'https://deploy.gocontroll.tech' }, 201)).toEqual({ appId: id });
     expect((await env.DEPLOY_BUCKET.list({ prefix: `${id}/` })).objects).toEqual([]);
     const settings = JSON.parse(await (await env.STATE.get(`folders/${id}.json`))!.text());
-    expect(settings).toMatchObject({ customer_id: cu, controller: 'S1', distribution_url: 'https://deploy.gocontroll.com', created_by: 'jane.doe@gocontroll.com' });
+    expect(settings).toMatchObject({ customer_id: cu, controller: 'S1', distribution_url: 'https://deploy.gocontroll.tech', created_by: 'jane.doe@gocontroll.com' });
     expect(settings.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
     const overview = await ok('GET', '/api/overview');
     expect(overview.folders.find((f: any) => f.appId === id)).toMatchObject({
       kind: 's1', controller: 'S1', controllerSource: 'manual', latest: null, releases: 0, inBucket: false, hasKey: false,
-      distributionUrl: 'https://deploy.gocontroll.com', customer: { id: cu, source: 'manual' },
+      distributionUrl: 'https://deploy.gocontroll.tech', customer: { id: cu, source: 'manual' },
     });
     expect(await ok('GET', `/api/folders/${id}`)).toMatchObject({
       appId: id, kind: 's1', controller: 'S1', controllerSource: 'manual', releases: [], key: null,
-      distributionUrl: 'https://deploy.gocontroll.com', objects: { count: 0, bytes: 0 }, deleting: null,
+      distributionUrl: 'https://deploy.gocontroll.tech', objects: { count: 0, bytes: 0 }, deleting: null,
     });
 
-    // No distributionUrl field: the settings' host; a different one is ignored like for any existing folder.
-    const first = await publish(id, '1.0.0', { distributionUrl: 'https://deploy.gocontroll.tech' });
+    // The settings' host; a distributionUrl field is not read, like for any existing folder (the retired host here).
+    const first = await publish(id, '1.0.0', { distributionUrl: 'https://deploy.gocontroll.com' });
     expect(first.status, JSON.stringify(first.body)).toBe(200);
-    expect(first.body.binaryUrl.startsWith(`https://deploy.gocontroll.com/${id}/`)).toBe(true);
+    expect(first.body.binaryUrl.startsWith(`https://deploy.gocontroll.tech/${id}/`)).toBe(true);
     expect((await logsOf(id, 'create-folder')).length).toBe(1);
   });
 
-  test('the first DISTRIBUTION_URL is the default; one outside them is refused', async () => {
+  test('the first DISTRIBUTION_URL is the default; the retired deploy.gocontroll.com and one outside them are refused', async () => {
     const id = appId('N');
     await ok('POST', '/api/folders', { appId: id, customerId: null, controller: 'S1' }, 201);
     expect((await ok('GET', `/api/folders/${id}`)).distributionUrl).toBe('https://deploy.gocontroll.tech');
-    const bad = await call('POST', '/api/folders', { appId: appId('N'), customerId: null, controller: 'S1', distributionUrl: 'https://evil.example' });
-    expect([bad.status, bad.body.field]).toEqual([422, 'distributionUrl']);
+    for (const distributionUrl of ['https://deploy.gocontroll.com', 'https://evil.example']) {
+      const other = appId('N');
+      const bad = await call('POST', '/api/folders', { appId: other, customerId: null, controller: 'S1', distributionUrl });
+      expect([bad.status, bad.body.field]).toEqual([422, 'distributionUrl']);
+      expect(bad.body.error).toBe('The distribution URL must be one of https://deploy.gocontroll.tech.');
+      expect(await env.STATE.head(`folders/${other}.json`)).toBeNull();
+    }
   });
 
   test('409 when the App ID exists: objects in the bucket, a key, or settings', async () => {
