@@ -1,7 +1,9 @@
 # GOcontroll-Deploy — architectuur en werkregels
 
 ## Stand
-- **0.19.0 (2026-12-04, nog niet gedeployd; terugweg `69e1d298-dcae-42df-af25-1122d213bd5b`, 0.18.0)**: **alleen nog
+- **0.19.0 (2026-12-04, live sinds 2026-12-04, `0567626b-990c-45ba-a1e5-ab5e62d3e4da`; terugweg `69e1d298-dcae-42df-af25-1122d213bd5b`, 0.18.0)**:
+  gedeployd met `npm run deploy` (typecheck en 370 + 70 tests groen); de controles (302 naar Access, 301 naar https,
+  200 met CSP/HSTS) geslaagd. **Alleen nog
   `deploy.gocontroll.tech`** als distributiehost (besluit eigenaar 2026-12-04: de R2-custom-domain `deploy.gocontroll.com`
   van `gocontroll-deploy` is die dag verwijderd; .tech = Worker `gocontroll-deploy`, `GOcontroll-Deployment-Tool/worker`).
   `DISTRIBUTION_URLS` en `DEFAULT_DISTRIBUTION_URLS` (`public/js/newapp.js`) alleen .tech: geen nieuwe applicatie en geen

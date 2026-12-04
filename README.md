@@ -948,7 +948,7 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ### Rolling back
 
-- 0.19.0 (not deployed yet; no data or bindings, one new var) makes `https://deploy.gocontroll.tech` the only
+- 0.19.0 (2026-12-04, version `0567626b-990c-45ba-a1e5-ab5e62d3e4da`, no data or bindings, one new var) makes `https://deploy.gocontroll.tech` the only
   distribution host: the owner removed the R2 custom domain `deploy.gocontroll.com` of the bucket on 2026-12-04, so
   `DISTRIBUTION_URLS` is only .tech and the page's fallback (`DEFAULT_DISTRIBUTION_URLS`) too. Nobody can start an
   application on .com (`POST /api/folders` 422; the Suite's `create` takes the first, .tech) or publish there. The new var
