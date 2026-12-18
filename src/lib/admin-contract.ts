@@ -1,5 +1,5 @@
 // Admin contract 1: what an app gives the hub's admin Worker (gocontroll-admin) through its RPC
-// entrypoint AdminApi. Spec: GOcontroll-Architecture/cloudflare/admin-api/spec.md.
+// entrypoint AdminApi. Spec: Knowledge Base document intranet-admin-api-export-and-connector.
 //
 // CANONICAL COPY: GOcontroll-Team/admin/contract/admin-contract.ts. Every app has a copy at
 // src/lib/admin-contract.ts (.js with the types stripped in the plain-JS apps), like access.js.

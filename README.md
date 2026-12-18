@@ -71,7 +71,7 @@ no build step. Older links keep working (bookmarks), replaced without a new hist
 
 The header is that of every intranet app: the GOcontroll logo leads to the hub (gocontroll.tools); the arrow before *Deploy*
 goes one step back within Deploy (a tab, an application page) and never out of it, greyed out when there is nothing to go back to
-(`public/pub/back.js`, a copy of `GOcontroll-Architecture/styling/back.js`; style guide → *Header navigation*). *Deploy* itself
+(`public/pub/back.js`, the same file in every app; style guide → *Header navigation*). *Deploy* itself
 goes to Applications.
 
 | Page | What you do there |
@@ -304,7 +304,7 @@ next write of Deploy sets `latest` to the newest release that is not withdrawn.
 
 ### Linux applications (M1, L4, HMI1)
 
-The contract is `GOcontroll-Architecture/cloudflare/linux-application/spec.md` (§1 bucket, §2 root
+The contract is Knowledge Base document `distribution-linux-application-releases` (§1 bucket, §2 root
 manifest, §3 version manifest, §4 tarball and go-deploy install); the producer Deploy mirrors is
 the CI pipeline of the skill `GOcontroll-Claude-Skills/r2-application-deploy-setup`
 (`build-package.py`, `upload-r2.py`). Deploy is a second producer next to it, in the same layout:
@@ -354,7 +354,7 @@ the CI pipeline of the skill `GOcontroll-Claude-Skills/r2-application-deploy-set
 
 ### Module firmware (firmware.gocontroll.tech)
 
-Contract: `GOcontroll-Architecture/cloudflare/firmware/spec.md`. Deploy took over from the
+Contract: Knowledge Base document `distribution-module-and-wireless-firmware`. Deploy took over from the
 **Moduline Module Firmware Deployer** (agent 08, `18-Agents/08 - Moduline Module Firmware Deployer`,
 retired 2026-10-28), which published locally with wrangler and `publish_firmware_r2.py`; its rules are
 Deploy's. Deploy is the **only producer** since 2026-10-29. Until then the CI of the module
@@ -489,7 +489,7 @@ to `not-set` again and revoke the token on GitHub; tags and releases already mad
 ### Images for customers (images.gocontroll.tech)
 
 The bucket **`gocontroll-images`** holds controller images, laid out and described in
-`src/images-format.ts` (contract `GOcontroll-Architecture/cloudflare/images/spec.md`, 5.0.0): a release
+`src/images-format.ts` (contract Knowledge Base document `distribution-customer-linux-images`, 5.0.0): a release
 is the image of **one controller**, optionally of **one type** of it, in one version. A type is free text
 (`normaliseType`: at most 40 printable ASCII characters with a letter or digit, spaces collapsed), e.g.
 `1.07 - AV123` (hardware version and adapter board of an HMI1): a variant that is a system of its own,
@@ -771,7 +771,7 @@ Without the binding every answer says `configured: false` and no call is made.
 
 ## Admin API
 
-`src/admin-api.ts` is the Deploy side of the admin contract (`GOcontroll-Architecture/cloudflare/admin-api/spec.md`,
+`src/admin-api.ts` is the Deploy side of the admin contract (Knowledge Base document `intranet-admin-api-export-and-connector`,
 domain `deploy`, scope `deploy`): the RPC entrypoint `AdminApi` (`export { AdminApi }` in `src/index.ts`) gives the
 hub's admin Worker `gocontroll-admin` the tools of the MCP connector and the backup, for Entra group CF_Admin only.
 There is no route: only a Worker in the account with a service binding reaches it. `src/lib/admin-contract.ts` is a
@@ -1117,13 +1117,13 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ## Relation to the Deployment Tool, the CI pipeline and the specs
 
-Module firmware follows `GOcontroll-Architecture/cloudflare/firmware/spec.md`; Deploy is its only
+Module firmware follows Knowledge Base document `distribution-module-and-wireless-firmware`; Deploy is its only
 producer since the CI of the module repositories (`publish_firmware.py`, skill
 `module-firmware-deployment`) was removed on 2026-10-29, its consumers go-modules (`check`/`update`), the Modules page of go-web-ui and the iOS app. Images
-follow `GOcontroll-Architecture/cloudflare/images/spec.md` (5.0.0); Deploy is their only producer, the Worker
+follow Knowledge Base document `distribution-customer-linux-images` (5.0.0); Deploy is their only producer, the Worker
 `gocontroll-images` (this repo, `images/`) their only reader.
 
-Linux applications follow `GOcontroll-Architecture/cloudflare/linux-application/spec.md`; their
+Linux applications follow Knowledge Base document `distribution-linux-application-releases`; their
 other producer is the CI pipeline of the skill `r2-application-deploy-setup` (Deploy writes what
 its `upload-r2.py` writes), their consumers the Moduline dashboard (which sends the update with
 the root manifest's SHA-256 and the version manifest's `files[]`) and go-deploy on the

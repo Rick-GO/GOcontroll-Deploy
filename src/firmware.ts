@@ -12,7 +12,7 @@
 //
 // The file name carries everything: 20-10-1-6-2-0-3.srec = hardware ID 20100106 (each of the first
 // four parts zero-padded to two digits), firmware 2.0.3, hardware version 1.06. Contract:
-// GOcontroll-Architecture/cloudflare/firmware/spec.md.
+// Knowledge Base document distribution-module-and-wireless-firmware.
 //
 // Where Deploy differs from the script, on purpose:
 //   - releases are sorted highest version first. go-modules takes releases[0] as the firmware to

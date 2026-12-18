@@ -1,7 +1,7 @@
 // @ts-check
 // Linux application packages (M1, L4, HMI1) in the browser: what a Linux release of Deploy
 // writes, built here so the Worker only checks and stores it (DESIGN-v3, the go-deploy
-// contract in GOcontroll-Architecture/cloudflare/linux-application/spec.md §3–§4).
+// contract in Knowledge Base document distribution-linux-application-releases §3–§4).
 //
 // The producer this mirrors is the CI pipeline of the skill r2-application-deploy-setup:
 //   build-package.py     update.tar.gz = gzip(tar of the directory files/), and the version

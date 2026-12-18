@@ -34,7 +34,7 @@
 // noreply@gocontroll.com), so the mail secret never reaches the public Worker; it sends only to that
 // address and only a link to IMAGES_URL/access (LINK_TOKEN_RE). The link works for LINK_TTL_SECONDS;
 // opening it gives access for SESSION_TTL_SECONDS on that device.
-// Contract document: GOcontroll-Architecture/cloudflare/images/spec.md.
+// Contract document: Knowledge Base document distribution-customer-linux-images.
 //
 // No imports and only erasable TypeScript, so both Workers bundle it as it is.
 

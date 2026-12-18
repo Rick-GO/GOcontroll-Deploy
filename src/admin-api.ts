@@ -1,5 +1,5 @@
 // What Deploy gives the hub's admin Worker (gocontroll-admin): the RPC entrypoint AdminApi with the
-// tools of the MCP connector and the backup. Contract: GOcontroll-Architecture/cloudflare/admin-api/spec.md.
+// tools of the MCP connector and the backup. Contract: Knowledge Base document intranet-admin-api-export-and-connector.
 // No action here: publishing is what Deploy is for and stays with a colleague on the page.
 //
 // attention calls nothing outside Cloudflare: what it says about the module repositories on GitHub

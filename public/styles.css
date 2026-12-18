@@ -1,5 +1,5 @@
 /* GOcontroll Deploy. Tokens and components follow the GOcontroll style guide
-   (GOcontroll-Architecture/styling/README.md); the base is copied from GOcontroll-Logistic
+   (Knowledge Base document intranet-app-ui-style-guide); the base is copied from GOcontroll-Logistic
    (itself shared with Finance, the CRM and Hours), the KPI tiles from Finance.
    Mobile first: base rules target ~360px. */
 
@@ -65,7 +65,7 @@ body {
 .brand { display: flex; border-radius: 4px; flex: none; }
 .brand img { height: 28px; width: auto; display: block; }
 .divider { display: none; width: 1px; height: 28px; background: var(--border); }
-/* The arrow goes one step back within the app and never out of it (/pub/back.js, GOcontroll-Architecture/styling/README.md
+/* The arrow goes one step back within the app and never out of it (/pub/back.js, Knowledge Base document intranet-app-ui-style-guide
    → "Header navigation"). 32px visible, 44px to touch; greyed out when there is no step back within the app. */
 .back {
   position: relative; flex: none;

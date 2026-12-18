@@ -195,7 +195,7 @@
 
 ## Module-firmware (`src/firmware.ts`, tab Firmware)
 - Vervangt agent 08 (*Moduline Module Firmware Deployer*, `18-Agents/08 - …`, sinds 28-10 buiten gebruik) en volgt diens
-  regels. Contract `GOcontroll-Architecture/cloudflare/firmware/spec.md` (≥ 1.4.0). Deploy is sinds 29-10 de **enige producent**: de CI van
+  regels. Contract Knowledge Base document `distribution-module-and-wireless-firmware` (≥ 1.4.0). Deploy is sinds 29-10 de **enige producent**: de CI van
   de `Module-*`-repos (`.github/workflows/publish-firmware.yml`, `.github/scripts/publish_firmware.py`, skill
   `module-firmware-deployment`) is die dag verwijderd (wens gebruiker). Deploy schrijft wat dat script schreef, in die
   volgorde: `modules/<hw_id>/<file>.srec`, `modules/<hw_id>/manifest.json`, `modules/manifest.json`
@@ -242,7 +242,7 @@
 
 ## Images voor klanten (`src/images.ts`, tab Images, `images/`)
 - Formaat en bucketindeling: **`src/images-format.ts`** (geen imports; door beide Workers gebundeld). Contract
-  `GOcontroll-Architecture/cloudflare/images/spec.md` (≥ 5.0.0). Deploy is de **enige schrijver** van releases en
+  Knowledge Base document `distribution-customer-linux-images` (≥ 5.0.0). Deploy is de **enige schrijver** van releases en
   `manifest.json`; `images.gocontroll.tech` (Worker `gocontroll-images`, `images/`) is de enige lezer en schrijft alleen
   `downloads/` en `access-mails/` (het uurplafond van 5 links per adres, sleutel = HMAC van het adres, lifecycle 1 dag).
 - **Alleen controller-images** (sinds 0.8.0, wens gebruiker): een release heeft geen soort, alles staat onder `images/`.
@@ -289,7 +289,7 @@
   `{ ok }`, gooit niet; log noemt alleen het domein van het adres. `src/mail/graph.ts` is een kopie van die van de
   Configurator: houd ze in de pas. Deploy deze Worker vóór `gocontroll-images` (die bindt het entrypoint).
 - **`AdminApi`** (`src/admin-api.ts`, `export { AdminApi }` in `src/index.ts`, sinds 0.12.0): de tools van de MCP-connector en de
-  backup voor de admin-Worker van de hub (contract `GOcontroll-Architecture/cloudflare/admin-api/spec.md`, README → *Admin API*).
+  backup voor de admin-Worker van de hub (contract Knowledge Base document `intranet-admin-api-export-and-connector`, README → *Admin API*).
   Alleen `read`-tools; geen tool roept `imagesOverview` aan (die bevat e-mailadressen van klanten) en geen tool geeft een
   key terug (`applications` zegt alleen óf er een public key is, filter `has_public_key`). `firmware_repos` vraagt GitHub hooguit eens per 5 minuten (`cache/firmware-repos.json` in `STATE`): hetzelfde token als tag en release, dus een lus mag het uurquotum niet opmaken. `attention` belt nooit naar buiten: de repo's met commits na de laatste publicatie komen uit die cache, en een `manifest.json` die niet te lezen is (`FolderSummary.manifestError`, de vaste zin van `readManifest`) is `high`. `rollout` telt per host uit `controllers.distribution_url` (`hostCounts`/`versionCounts` in `src/status.ts`, dezelfde als de applicatiepagina) en "up to date" = gelijk aan latest, anders dan Moduline's `updates_pending` (nieuwer telt daar ook). `activity` (sinds 0.13.0) = de auditlog als gebeurtenissen, zonder vrije tekst (beschrijving, reden van een delete) en zonder image-concepten en uploads. Backup: `gocontroll-deploy-state` zonder `images/uploads/` en `cache/`; de release-buckets niet. Deploy deze Worker vóór
   `gocontroll-admin`.
@@ -324,7 +324,7 @@
   bevestigen als hij weer latest wordt). Zie *Formaten*.
 
 ## Linux-applicaties (M1, L4, HMI1)
-- Contract: `GOcontroll-Architecture/cloudflare/linux-application/spec.md`. Deploy is een **tweede producent** naast de
+- Contract: Knowledge Base document `distribution-linux-application-releases`. Deploy is een **tweede producent** naast de
   CI van de skill `r2-application-deploy-setup` en schrijft wat `upload-r2.py` schrijft: `v<versie>/update.tar.gz`
   (`application/gzip`), `v<versie>/manifest.json` (zoals verstuurd), dan het root-manifest. Root-manifest exact als
   `upload-r2.py` (`src/godeploy.ts`): entry vervangen, sorteren op `semver_key` (release > pre-release), `latest_version`
@@ -389,7 +389,7 @@
 
 ## Werkregels
 - UI-teksten en API-foutmeldingen Engels (Brits), datums `en-GB`. Code en commentaar Engels; deze werkregels Nederlands.
-- Huisstijl: `GOcontroll-Architecture/styling/README.md`; mobile-first, touch targets ≥ 44px, 360px breed zonder
+- Huisstijl: Knowledge Base document `intranet-app-ui-style-guide`; mobile-first, touch targets ≥ 44px, 360px breed zonder
   horizontaal scrollen.
 - Functionaliteit, README, dit bestand en de tests veranderen in dezelfde commit.
 - `npm test` en `npm run typecheck` groen vóór commit en deploy (`predeploy` draait ze; er is geen migratiecheck, want

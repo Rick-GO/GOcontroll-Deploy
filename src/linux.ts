@@ -1,6 +1,6 @@
 // Linux applications (Moduline M1, L4, HMI1): go-deploy releases in the same bucket.
 //
-// The contract is GOcontroll-Architecture/cloudflare/linux-application/spec.md (bucket layout
+// The contract is Knowledge Base document distribution-linux-application-releases (bucket layout
 // §1, root manifest §2, version manifest §3, tarball + go-deploy install §4); the producer this
 // mirrors is the CI pipeline of the skill r2-application-deploy-setup (build-package.py,
 // upload-r2.py). Layout, as upload-r2.py writes it:

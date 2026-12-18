@@ -1,7 +1,7 @@
 // @ts-check
 // The back arrow in the header of every intranet app: one step back *within this app*, never out of it.
 //
-// Canonical copy: GOcontroll-Architecture/styling/back.js. Every app serves a byte-identical copy next to
+// Canonical copy: the back.js of every other app. Every app serves a byte-identical copy next to
 // its signout.js; a fix goes here first and then into every copy (README.md → "Header navigation").
 //
 // The GOcontroll logo in the header leads to the hub (gocontroll.tools); this arrow never does. Each app

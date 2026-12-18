@@ -1,5 +1,5 @@
 /* GOcontroll Downloads (images.gocontroll.tech). Tokens and components follow the GOcontroll style
-   guide (GOcontroll-Architecture/styling/README.md); header, hero, panels and buttons as on the
+   guide (Knowledge Base document intranet-app-ui-style-guide); header, hero, panels and buttons as on the
    intranet apps (public/styles.css of this repo). Mobile first: base rules target ~360px.
    No data: URIs and no inline styles anywhere: the CSP (images/src/headers.ts) allows neither. */
 
