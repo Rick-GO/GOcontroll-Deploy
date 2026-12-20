@@ -1,6 +1,13 @@
 # GOcontroll-Deploy — architectuur en werkregels
 
 ## Stand
+- **0.20.0 (2026-12-20, wens gebruiker: "Deploy deel moet ook in de backup"; live sinds 2026-12-20, `349a5ccc-3027-4f4d-be08-f61e7cd4af42`; `npm run deploy` met typecheck en 373 + 70 tests groen, 302 naar Access)**: elke bucket van Deploy zit in de backup
+  van de hub. Tweede scope `deploy-releases` (domein *Deploy releases* van de hub sinds admin 2.2.0): `gocontroll-deploy`,
+  `gocontroll-firmware` en `gocontroll-images` (de images, enkele GB) heel, zonder `downloads/` en `access-mails/`; de
+  scope `deploy` neemt daarnaast het downloadlog (`downloads/` van `gocontroll-images`, met e-mailadres) mee. Eigen scope,
+  zodat een export de state kan meenemen zonder de gigabytes. Geen tool, route, binding of opslag gewijzigd. Eerst deze
+  Worker, dan de hub. Terug: `npx wrangler rollback c7a5fbb7-3536-4493-9d99-a7bd0f3159f4` (0.19.1). Details: README →
+  *Admin API* → *Backup*.
 - **0.19.1 (2026-12-20, live sinds 2026-12-20, `c7a5fbb7-3536-4493-9d99-a7bd0f3159f4`; terugweg `0567626b-990c-45ba-a1e5-ab5e62d3e4da`, 0.19.0)**:
   alleen de kopie van de admin-contracthelper (`src/lib/admin-contract.ts`, gelijk aan de canonieke van admin 2.1.0):
   `exportFiles` geeft per bestand zijn R2-metadata (`meta`) voor de backup van de hub, zodat het firmwarelog en de

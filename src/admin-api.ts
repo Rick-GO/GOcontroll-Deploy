@@ -833,37 +833,82 @@ export const TOOLS: AdminTool<Env>[] = [
 ];
 
 /**
- * The backup: Deploy has no D1, its data is the state bucket, whole, except uploads under way and the
- * cache. The sealed keys of before 0.7.0 stay in as they are: useless without DEPLOY_SIGNING_KEYS_KEY in the
- * Secrets Store, and without them the keys would be gone. Published files stay out: large, and they
- * come from the builds.
+ * The backup, in two scopes (hub domains Deploy and Deploy releases). Deploy has no D1.
+ *
+ * deploy: the state bucket, whole, except uploads under way and the cache, and the download log of
+ * images.gocontroll.tech (gocontroll-images downloads/, an empty object per download whose metadata is the
+ * download: the address, the release, the file). The sealed keys of before 0.7.0 stay in as they are: useless
+ * without DEPLOY_SIGNING_KEYS_KEY in the Secrets Store, and without them the keys would be gone.
+ *
+ * deploy-releases (since 0.20.0, wish of the user 2026-12-20: "Deploy deel moet ook in de backup"): what is
+ * published, whole: gocontroll-deploy (S1 binaries and their manifests, the go-deploy packages, the apt
+ * repositories of the Suite's Linux projects), gocontroll-firmware (module firmware and its manifests) and
+ * gocontroll-images (the images for customers, several GB). A scope of its own, so that an export can leave
+ * the gigabytes out without leaving the state out.
  */
-export function exportScope(env: Env, scope: string): ExportScope {
-  if (scope !== 'deploy') throw new AdminError(`Unknown scope: ${scope}.`);
+export const DEPLOY_SCOPES = ['deploy', 'deploy-releases'] as const;
+
+const DOWNLOAD_LOG = 'downloads/';
+
+/** Only the download log of the images bucket: the rest of that bucket is in deploy-releases. */
+function downloadLog(bucket: R2Bucket) {
   return {
-    databases: [],
-    stores: [{
-      name: 'gocontroll-deploy-state',
-      store: env.STATE,
-      skip: {
-        'images/uploads/': 'Uploads under way: R2 drops an upload after 7 days, and it cannot go on after a restore.',
-        'cache/': 'Cache: the last answer of GitHub, asked again after 5 minutes.',
-      },
-    }],
-    skipped: [
-      { what: 'gocontroll-deploy', reason: 'Release artefacts: S1 binaries and Linux packages, large, and they come from the builds. A replaced or deleted one is archived in gocontroll-deploy-state.' },
-      { what: 'gocontroll-firmware', reason: 'Release artefacts: module firmware and its manifests, large, and they come from the builds.' },
-      { what: 'gocontroll-images', reason: 'Release artefacts: controller images, large, and they come from the builds. The records of the releases are in gocontroll-deploy-state.' },
-      { what: 'gocontroll-images/downloads/', reason: 'Download log with the e-mail address per download, kept 13 months, not in the state bucket. The monthly counts without addresses are (images/stats/).' },
-    ],
+    list: (options: { cursor?: string; limit?: number; include?: ('httpMetadata' | 'customMetadata')[] }) =>
+      bucket.list({ ...options, prefix: DOWNLOAD_LOG }),
+    get: async (key: string) => (key.startsWith(DOWNLOAD_LOG) ? bucket.get(key) : null),
   };
+}
+
+export function exportScope(env: Env, scope: string): ExportScope {
+  if (scope === 'deploy') {
+    return {
+      databases: [],
+      stores: [{
+        name: 'gocontroll-deploy-state',
+        store: env.STATE,
+        skip: {
+          'images/uploads/': 'Uploads under way: R2 drops an upload after 7 days, and it cannot go on after a restore.',
+          'cache/': 'Cache: the last answer of GitHub, asked again after 5 minutes.',
+        },
+      }, {
+        name: 'gocontroll-images',
+        store: downloadLog(env.IMAGES_BUCKET),
+      }],
+      skipped: [
+        { what: 'gocontroll-deploy', reason: 'Release artefacts: in the scope deploy-releases (hub domain Deploy releases).' },
+        { what: 'gocontroll-firmware', reason: 'Release artefacts: in the scope deploy-releases (hub domain Deploy releases).' },
+        { what: 'gocontroll-images (all but downloads/)', reason: 'The images for customers: in the scope deploy-releases (hub domain Deploy releases). Here only the download log, downloads/.' },
+      ],
+    };
+  }
+  if (scope === 'deploy-releases') {
+    return {
+      databases: [],
+      stores: [
+        { name: 'gocontroll-deploy', store: env.DEPLOY_BUCKET },
+        { name: 'gocontroll-firmware', store: env.FIRMWARE_BUCKET },
+        {
+          name: 'gocontroll-images',
+          store: env.IMAGES_BUCKET,
+          skip: {
+            [DOWNLOAD_LOG]: 'The download log: in the scope deploy (hub domain Deploy), with the state.',
+            'access-mails/': 'How many links an address asked for in the last hour: gone within a day (R2 lifecycle rule).',
+          },
+        },
+      ],
+      skipped: [
+        { what: 'gocontroll-deploy-state', reason: 'The state of Deploy: in the scope deploy (hub domain Deploy).' },
+      ],
+    };
+  }
+  throw new AdminError(`Unknown scope: ${scope}.`);
 }
 
 export class AdminApi extends WorkerEntrypoint<Env> {
   describe() {
     return {
       contract: ADMIN_CONTRACT, id: 'deploy', title: 'Deploy', version: APP_VERSION, url: BASE,
-      tools: describeTools(TOOLS), scopes: ['deploy'],
+      tools: describeTools(TOOLS), scopes: [...DEPLOY_SCOPES],
     };
   }
 

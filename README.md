@@ -772,7 +772,7 @@ Without the binding every answer says `configured: false` and no call is made.
 ## Admin API
 
 `src/admin-api.ts` is the Deploy side of the admin contract (Knowledge Base document `intranet-admin-api-export-and-connector`,
-domain `deploy`, scope `deploy`): the RPC entrypoint `AdminApi` (`export { AdminApi }` in `src/index.ts`) gives the
+domains `deploy` and `deploy-releases`, scopes of the same names): the RPC entrypoint `AdminApi` (`export { AdminApi }` in `src/index.ts`) gives the
 hub's admin Worker `gocontroll-admin` the tools of the MCP connector and the backup, for Entra group CF_Admin only.
 There is no route: only a Worker in the account with a service binding reaches it. `src/lib/admin-contract.ts` is a
 copy of the canonical helper; a fix belongs there first.
@@ -801,17 +801,26 @@ copy of the canonical helper; a fix belongs there first.
   and runs every tool.
 - **Customer of an application**: as on the Applications page, so through `customerNames`, which reads the view
   `customers` (the read model of a customer in `gocontroll-business`; it stays, read only since CRM 0.18.0).
-- **Backup**: `databases: []` (no D1 of its own; `exportRows` is an `AdminError`), store `gocontroll-deploy-state`, whole:
+- **Backup**, two scopes, each a domain of the hub's *Export* (since 0.20.0, wish of the user 2026-12-20: every bucket of
+  Deploy is in a backup). Neither has a database (`exportRows` is an `AdminError`).
+- **Scope `deploy`** (domain *Deploy*): store `gocontroll-deploy-state`, whole:
   keys, retired keys, folder settings, audit log, download counts, firmware log, image release records, monthly image
   stats, and the archives `replaced/` and `deleted/`, the only copy of a replaced or deleted release. Each file comes
   with its R2 metadata (`meta`, since 0.19.1 for the hub's backup 2.1.0): the firmware log and the settings index of
   `folders/` live in custom metadata. The sealed keys of
   before 0.7.0 go along as ciphertext: useless without `DEPLOY_SIGNING_KEYS_KEY` in the Secrets Store. **Left out**:
-  `images/uploads/` (uploads under way, which R2 drops after 7 days and which cannot go on after a restore), `cache/`
-  (the last answer of GitHub) and, as release artefacts that come from the builds, the buckets `gocontroll-deploy`, `gocontroll-firmware` and
-  `gocontroll-images`. That last one also holds `downloads/`, the log with an e-mail address per download: it is **not**
-  in the state bucket and not in the backup. It is kept 13 months; its monthly counts without addresses
-  (`images/stats/`) are in the backup. `manifest.json` of the images follows from the release records, by publishing again.
+  `images/uploads/` (uploads under way, which R2 drops after 7 days and which cannot go on after a restore) and `cache/`
+  (the last answer of GitHub). And the download log of images.gocontroll.tech, `downloads/` of `gocontroll-images` (store
+  `gocontroll-images`, only that prefix: `downloadLog` in `src/admin-api.ts`): an empty object per download whose custom
+  metadata is the download, with the customer's e-mail address. It is kept 13 months in R2 (lifecycle rule); a backup keeps
+  it as long as the zip is kept. Its monthly counts without addresses (`images/stats/`) are in the state bucket.
+- **Scope `deploy-releases`** (domain *Deploy releases*, since 0.20.0): what is published, whole, with the metadata of every
+  file: `gocontroll-deploy` (S1 binaries and their manifests, the go-deploy packages, the apt repositories of the Suite's
+  Linux projects under `<APP_ID>/apt/`), `gocontroll-firmware` (module firmware and its manifests) and `gocontroll-images`
+  (the images for customers and their `manifest.json`; several GB, an image is 0.5 to 0.7 GB). **Left out**: `downloads/`
+  (in the scope `deploy`) and `access-mails/` (the counter of links per address per hour, gone within a day). A scope of its
+  own so that an export can take the state without the gigabytes. Restoring the buckets: README.txt of the zip
+  (`wrangler r2 object put`, and the metadata with `aws s3api put-object --metadata`).
 
 **A new database, bucket or KV namespace** in `wrangler.toml` fails `test/admin-api.test.ts` until it is in the scope, named in `skipped` with a reason, or, for a database of another domain that this Worker only reads, listed in the test with the scope that backs it up (`vitest.config.ts` hands the names to the test).
 
@@ -950,6 +959,12 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ### Rolling back
 
+- 0.20.0 (2026-12-20, version `349a5ccc-3027-4f4d-be08-f61e7cd4af42`, no data or bindings) puts every bucket of Deploy in the hub's backup: a second scope
+  `deploy-releases` (`gocontroll-deploy`, `gocontroll-firmware`, `gocontroll-images` without `downloads/` and
+  `access-mails/`) and the download log in the scope `deploy`. Deploy this Worker before the hub's admin 2.2.0, which
+  offers the domain *Deploy releases*; an older hub ignores the scope. Back: `npx wrangler rollback
+  c7a5fbb7-3536-4493-9d99-a7bd0f3159f4` (0.19.1); the hub's export of *Deploy releases* then fails with *Unknown scope*
+  (preflight, nothing written), so roll the hub back first or leave that domain unticked.
 - 0.19.1 (2026-12-20, version `c7a5fbb7-3536-4493-9d99-a7bd0f3159f4`, no data or bindings) changes only the copy of the admin
   contract helper (`src/lib/admin-contract.ts`, now equal to the canonical one of the hub's admin 2.1.0): `exportFiles` gives
   each file its R2 metadata (`meta`: `http` the headers, `custom` the custom metadata) for the hub's backup 2.1.0, so the

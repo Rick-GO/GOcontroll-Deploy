@@ -124,7 +124,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('describe', () => {
   test('contract 1, names unique and snake_case, every input an object, attention and customer there, only reads', () => {
     const d = api().describe();
-    expect(d).toMatchObject({ contract: 1, id: 'deploy', title: 'Deploy', version: APP_VERSION, url: 'https://deploy.gocontroll.tools', scopes: ['deploy'] });
+    expect(d).toMatchObject({ contract: 1, id: 'deploy', title: 'Deploy', version: APP_VERSION, url: 'https://deploy.gocontroll.tools', scopes: ['deploy', 'deploy-releases'] });
     // src/version.ts and package.json are bumped together (0.18.0 went out with src/version.ts still on 0.17.0).
     expect(APP_VERSION).toBe(pkg.version);
     const names = d.tools.map((t) => t.name);
@@ -531,55 +531,97 @@ describe('which versions can be installed (cloud-r2-distribution.md §3)', () =>
 });
 
 describe('the backup', () => {
-  test('no databases: the state bucket, whole but for uploads under way, and every skipped store with its reason', async () => {
-    const plan = await api().exportPlan('deploy', true);
-    expect(plan.databases).toEqual([]);
-    expect(plan.stores.map((s) => s.name)).toEqual(['gocontroll-deploy-state']);
-    expect(plan.stores[0].files).toBeGreaterThan(5);
-    expect(plan.stores[0].bytes).toBeGreaterThan(0);
-    const what = plan.skipped.map((s) => s.what);
-    expect(what).toEqual(expect.arrayContaining(['gocontroll-deploy', 'gocontroll-firmware', 'gocontroll-images', 'gocontroll-images/downloads/', 'gocontroll-deploy-state/images/uploads/', 'gocontroll-deploy-state/cache/']));
-    for (const s of plan.skipped) expect(s.reason.length).toBeGreaterThan(10);
-    expect(plan.skipped.find((s) => s.what === 'gocontroll-images/downloads/')?.reason).toMatch(/e-mail/);
+  const allFiles = async (scope: string, store: string) => {
+    const files: { key: string; size: number; meta?: { http?: Record<string, string>; custom?: Record<string, string> } }[] = [];
+    let cursor: string | null = null;
+    do {
+      const pageOf: { files: typeof files; cursor: string | null } = await api().exportFiles(scope, store, cursor);
+      files.push(...pageOf.files);
+      cursor = pageOf.cursor;
+    } while (cursor);
+    return files;
+  };
+
+  test('two scopes, both described', async () => {
+    expect((await api().describe()).scopes).toEqual(['deploy', 'deploy-releases']);
   });
 
-  test('every database, bucket and KV namespace in wrangler.toml is in the backup, left out with a reason, or read here only', async () => {
-    // A new binding fails here until it is a database or store of the scope, named in skipped, or a database
-    // of another domain that this Worker only reads (with the scope that backs it up).
+  test('deploy: no databases, the state bucket whole but for uploads under way and the cache, and the download log', async () => {
+    const plan = await api().exportPlan('deploy', true);
+    expect(plan.databases).toEqual([]);
+    expect(plan.stores.map((s) => s.name)).toEqual(['gocontroll-deploy-state', 'gocontroll-images']);
+    expect(plan.stores[0].files).toBeGreaterThan(5);
+    expect(plan.stores[0].bytes).toBeGreaterThan(0);
+    // Only downloads/ of the images bucket: two log entries, not manifest.json.
+    expect(plan.stores[1].files).toBe(2);
+    const what = plan.skipped.map((s) => s.what);
+    expect(what).toEqual(expect.arrayContaining(['gocontroll-deploy', 'gocontroll-firmware', 'gocontroll-images (all but downloads/)', 'gocontroll-deploy-state/images/uploads/', 'gocontroll-deploy-state/cache/']));
+    for (const s of plan.skipped) expect(s.reason.length).toBeGreaterThan(10);
+    for (const s of plan.skipped.filter((x) => !x.what.startsWith('gocontroll-deploy-state/'))) expect(s.reason).toMatch(/deploy-releases/);
+  });
+
+  test('deploy-releases: the three published buckets whole, without the download log and the mail counter', async () => {
+    await env.IMAGES_BUCKET.put('access-mails/0123456789abcdef', '', { customMetadata: { sent: '2026-12-20T10:00:00Z' } });
+    await env.IMAGES_BUCKET.put('images/moduline-l4/abc123def456/image.zip', 'IMAGE-BYTES', { httpMetadata: { contentType: 'application/zip' } });
+    try {
+      const plan = await api().exportPlan('deploy-releases', true);
+      expect(plan.databases).toEqual([]);
+      expect(plan.stores.map((s) => s.name)).toEqual(['gocontroll-deploy', 'gocontroll-firmware', 'gocontroll-images']);
+      for (const s of plan.stores) expect(s.files).toBeGreaterThan(0);
+      expect(plan.skipped.map((s) => s.what)).toEqual(expect.arrayContaining(['gocontroll-images/downloads/', 'gocontroll-images/access-mails/', 'gocontroll-deploy-state']));
+      const images = await allFiles('deploy-releases', 'gocontroll-images');
+      expect(images.map((f) => f.key).sort()).toEqual(['images/moduline-l4/abc123def456/image.zip', 'manifest.json']);
+      expect(images.find((f) => f.key.endsWith('image.zip'))?.meta?.http).toEqual({ contentType: 'application/zip' });
+      const body = await new Response(await api().exportFile('deploy-releases', 'gocontroll-images', 'images/moduline-l4/abc123def456/image.zip')).text();
+      expect(body).toBe('IMAGE-BYTES');
+      expect((await allFiles('deploy-releases', 'gocontroll-firmware')).map((f) => f.key)).toContain('modules/manifest.json');
+      expect((await allFiles('deploy-releases', 'gocontroll-deploy')).map((f) => f.key)).toContain(`${APP}/manifest.json`);
+      await expect(api().exportFile('deploy-releases', 'gocontroll-images', downloadLogKey(new Date(), 'r1'))).rejects.toThrow('Not part of the backup');
+      await expect(api().exportFile('deploy-releases', 'gocontroll-images', 'access-mails/0123456789abcdef')).rejects.toThrow('Not part of the backup');
+      await expect(api().exportFiles('deploy-releases', 'gocontroll-deploy-state', null)).rejects.toThrow('Unknown store');
+    } finally {
+      await env.IMAGES_BUCKET.delete(['access-mails/0123456789abcdef', 'images/moduline-l4/abc123def456/image.zip']);
+    }
+  });
+
+  test('every database, bucket and KV namespace in wrangler.toml is in one of the scopes, or read here only', async () => {
+    // A new binding fails here until it is a database or store of a scope, or a database of another domain
+    // that this Worker only reads (with the scope that backs it up). Being named in skipped is not enough:
+    // since 0.20.0 every bucket of Deploy is in a backup.
     const READ_ONLY: Record<string, string> = {
       'D1 gocontroll-db': 'Controllers and series: scope moduline (GOcontroll-Database).',
       'D1 gocontroll-business': 'Relations and projects: scope central (GOcontroll-CRM).',
     };
-    const plan = await api().exportPlan('deploy', true);
-    const covered = new Set([...plan.databases.map((d) => `D1 ${d.name}`), ...plan.stores.map((s) => `R2 ${s.name}`)]);
-    const named = new Set(plan.skipped.map((s) => s.what));
+    const covered = new Set<string>();
+    for (const scope of ['deploy', 'deploy-releases']) {
+      const plan = await api().exportPlan(scope, true);
+      for (const d of plan.databases) covered.add(`D1 ${d.name}`);
+      for (const s of plan.stores) covered.add(`R2 ${s.name}`);
+    }
     expect(env.TEST_STORAGE.length).toBeGreaterThan(0);
-    expect(env.TEST_STORAGE.filter((b) => !covered.has(b) && !named.has(b.slice(3)) && !(b in READ_ONLY))).toEqual([]);
+    expect(env.TEST_STORAGE.filter((b) => !covered.has(b) && !(b in READ_ONLY))).toEqual([]);
     expect(Object.keys(READ_ONLY).filter((b) => !env.TEST_STORAGE.includes(b))).toEqual([]);
   });
 
-  test('without files the plan names the store as not selected', async () => {
-    const plan = await api().exportPlan('deploy', false);
-    expect(plan.stores).toEqual([]);
-    expect(plan.skipped.some((s) => s.what === 'gocontroll-deploy-state' && /not selected/.test(s.reason))).toBe(true);
+  test('without files the plan names each store as not selected', async () => {
+    for (const scope of ['deploy', 'deploy-releases']) {
+      const plan = await api().exportPlan(scope, false);
+      expect(plan.stores).toEqual([]);
+      const names = scope === 'deploy' ? ['gocontroll-deploy-state', 'gocontroll-images'] : ['gocontroll-deploy', 'gocontroll-firmware', 'gocontroll-images'];
+      for (const name of names) expect(plan.skipped.some((s) => s.what === name && /not selected/.test(s.reason))).toBe(true);
+    }
   });
 
   test('exportRows is an AdminError: there are no databases', async () => {
     await expect(api().exportRows('deploy', 'gocontroll-deploy-state', 'x', null, 10)).rejects.toThrow('Unknown database');
+    await expect(api().exportRows('deploy-releases', 'gocontroll-deploy', 'x', null, 10)).rejects.toThrow('Unknown database');
     expect(() => exportScope(env, 'finance')).toThrow(AdminError);
   });
 
   test('every file can be listed and read; the sealed key goes as it is, an upload under way does not', async () => {
     const entry = api();
-    const keys: string[] = [];
-    const files: { key: string; size: number; meta?: { http?: Record<string, string>; custom?: Record<string, string> } }[] = [];
-    let cursor: string | null = null;
-    do {
-      const pageOf: { files: { key: string; size: number; meta?: { http?: Record<string, string>; custom?: Record<string, string> } }[]; cursor: string | null } = await entry.exportFiles('deploy', 'gocontroll-deploy-state', cursor);
-      keys.push(...pageOf.files.map((f) => f.key));
-      files.push(...pageOf.files);
-      cursor = pageOf.cursor;
-    } while (cursor);
+    const files = await allFiles('deploy', 'gocontroll-deploy-state');
+    const keys = files.map((f) => f.key);
     expect(keys).toEqual(expect.arrayContaining([`keys/${APP}.json`, `folders/${APP}.json`, 'images/releases/moduline-l4/abc123def456.json', 'deleting/STUCKAPP.json']));
     // The firmware log keeps who published from which commit only in custom metadata: the backup takes it along.
     const firmwareLog = files.find((f) => f.key === `firmware-log/${MOD}/1.0.0.json`);
@@ -591,7 +633,15 @@ describe('the backup', () => {
     expect(JSON.parse(body).sealed_private_key).toBe(SEALED);
     await expect(entry.exportFile('deploy', 'gocontroll-deploy-state', 'images/uploads/aaaabbbbccccddddaaaabbbbccccdddd.json')).rejects.toThrow('Not part of the backup');
     await expect(entry.exportFile('deploy', 'gocontroll-deploy-state', 'keys/none.json')).rejects.toThrow('File is gone');
-    await expect(entry.exportFiles('deploy', 'gocontroll-images', null)).rejects.toThrow('Unknown store');
     await expect(entry.exportPlan('suppliers', false)).rejects.toThrow('Unknown scope');
+  });
+
+  test('the download log: each download with its metadata, and nothing else of the images bucket', async () => {
+    const log = await allFiles('deploy', 'gocontroll-images');
+    expect(log.length).toBe(2);
+    for (const f of log) expect(f.key.startsWith('downloads/')).toBe(true);
+    // The download is its metadata: an empty object whose custom metadata names address, file and release.
+    expect(log.map((f) => f.meta?.custom?.email).sort()).toEqual([CUSTOMER_MAIL.toUpperCase(), CUSTOMER_MAIL].sort());
+    await expect(api().exportFile('deploy', 'gocontroll-images', 'manifest.json')).rejects.toThrow('File is gone');
   });
 });
