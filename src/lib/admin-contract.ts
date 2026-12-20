@@ -123,14 +123,34 @@ export interface ExportDatabase {
   skip?: Record<string, string>;
 }
 
-/** A place with files. An R2 bucket fits as it is; KV goes through an adapter. */
+/** The HTTP headers R2 keeps with a file (R2HTTPMetadata). */
+export interface FileHttpMetadata {
+  contentType?: string;
+  contentLanguage?: string;
+  contentDisposition?: string;
+  contentEncoding?: string;
+  cacheControl?: string;
+  cacheExpiry?: Date;
+}
+
+/** A place with files. An R2 bucket fits as it is; KV goes through an adapter (which may leave the metadata out). */
 export interface FileStore {
-  list(options: { cursor?: string; limit?: number; prefix?: string }): Promise<{
-    objects: { key: string; size: number }[];
+  list(options: { cursor?: string; limit?: number; prefix?: string; include?: ('httpMetadata' | 'customMetadata')[] }): Promise<{
+    objects: { key: string; size: number; httpMetadata?: FileHttpMetadata; customMetadata?: Record<string, string> }[];
     truncated: boolean;
     cursor?: string;
   }>;
   get(key: string): Promise<{ body: ReadableStream } | null>;
+}
+
+/**
+ * What R2 keeps with a file besides its bytes, as the backup writes it next to the files: `http` the headers (a date
+ * as ISO text), `custom` the custom metadata. Some apps keep data only there (an empty object whose metadata is the
+ * event), or list by it, so a file without its metadata is not the file.
+ */
+export interface FileMeta {
+  http?: Record<string, string>;
+  custom?: Record<string, string>;
 }
 
 export interface ExportStore {
@@ -299,12 +319,32 @@ function storeOf(scope: ExportScope, name: string): ExportStore {
   return entry;
 }
 
-/** One page of a store's files, without the prefixes it leaves out. */
+/** The metadata of a listed file, or null when it has none. */
+export function metaOf(o: { httpMetadata?: FileHttpMetadata; customMetadata?: Record<string, string> }): FileMeta | null {
+  const http: Record<string, string> = {};
+  for (const [name, value] of Object.entries(o.httpMetadata ?? {})) {
+    if (typeof value === 'string' && value !== '') http[name] = value;
+    else if (value instanceof Date) http[name] = value.toISOString();
+  }
+  const custom = { ...(o.customMetadata ?? {}) };
+  const meta: FileMeta = {};
+  if (Object.keys(http).length) meta.http = http;
+  if (Object.keys(custom).length) meta.custom = custom;
+  return meta.http || meta.custom ? meta : null;
+}
+
+/**
+ * One page of a store's files, without the prefixes it leaves out, each with its metadata (`meta`) when it has any.
+ * An older hub ignores `meta`; a hub reading an older copy of this helper gets files without it.
+ */
 export async function exportFiles(scope: ExportScope, name: string, cursor: string | null) {
   const entry = storeOf(scope, name);
-  const page = await entry.store.list({ cursor: cursor ?? undefined, limit: 1000 });
+  const page = await entry.store.list({ cursor: cursor ?? undefined, limit: 1000, include: ['httpMetadata', 'customMetadata'] });
   return {
-    files: page.objects.filter((o) => !skippedKey(entry, o.key)).map((o) => ({ key: o.key, size: o.size })),
+    files: page.objects.filter((o) => !skippedKey(entry, o.key)).map((o) => {
+      const meta = metaOf(o);
+      return meta ? { key: o.key, size: o.size, meta } : { key: o.key, size: o.size };
+    }),
     cursor: page.truncated ? page.cursor ?? null : null,
   };
 }

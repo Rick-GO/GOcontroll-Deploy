@@ -572,13 +572,20 @@ describe('the backup', () => {
   test('every file can be listed and read; the sealed key goes as it is, an upload under way does not', async () => {
     const entry = api();
     const keys: string[] = [];
+    const files: { key: string; size: number; meta?: { http?: Record<string, string>; custom?: Record<string, string> } }[] = [];
     let cursor: string | null = null;
     do {
-      const pageOf: { files: { key: string; size: number }[]; cursor: string | null } = await entry.exportFiles('deploy', 'gocontroll-deploy-state', cursor);
+      const pageOf: { files: { key: string; size: number; meta?: { http?: Record<string, string>; custom?: Record<string, string> } }[]; cursor: string | null } = await entry.exportFiles('deploy', 'gocontroll-deploy-state', cursor);
       keys.push(...pageOf.files.map((f) => f.key));
+      files.push(...pageOf.files);
       cursor = pageOf.cursor;
     } while (cursor);
     expect(keys).toEqual(expect.arrayContaining([`keys/${APP}.json`, `folders/${APP}.json`, 'images/releases/moduline-l4/abc123def456.json', 'deleting/STUCKAPP.json']));
+    // The firmware log keeps who published from which commit only in custom metadata: the backup takes it along.
+    const firmwareLog = files.find((f) => f.key === `firmware-log/${MOD}/1.0.0.json`);
+    expect(firmwareLog?.meta?.custom).toEqual({ email: 'jane.doe@gocontroll.com', at: '2026-10-28T10:00:00Z', source: expect.stringContaining('"commit"') });
+    // A file without metadata comes without `meta`.
+    expect(files.find((f) => f.key === `keys/${APP}.json`)).toEqual({ key: `keys/${APP}.json`, size: expect.any(Number) });
     expect(keys.filter((k) => k.startsWith('images/uploads/') || k.startsWith('cache/'))).toEqual([]);
     const body = await new Response(await entry.exportFile('deploy', 'gocontroll-deploy-state', `keys/${APP}.json`)).text();
     expect(JSON.parse(body).sealed_private_key).toBe(SEALED);

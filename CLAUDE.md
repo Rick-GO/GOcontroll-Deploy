@@ -1,6 +1,12 @@
 # GOcontroll-Deploy — architectuur en werkregels
 
 ## Stand
+- **0.19.1 (2026-12-20, live sinds 2026-12-20, `c7a5fbb7-3536-4493-9d99-a7bd0f3159f4`; terugweg `0567626b-990c-45ba-a1e5-ab5e62d3e4da`, 0.19.0)**:
+  alleen de kopie van de admin-contracthelper (`src/lib/admin-contract.ts`, gelijk aan de canonieke van admin 2.1.0):
+  `exportFiles` geeft per bestand zijn R2-metadata (`meta`) voor de backup van de hub, zodat het firmwarelog en de
+  settings-index van `folders/` (custom metadata) mee de backup in gaan. Geen tool, scope, route, binding of opslag gewijzigd.
+  Gedeployd met `npm run deploy` (typecheck en 370 + 70 tests groen); 302 naar Access, 301 naar https, 200 met CSP/HSTS.
+  Terug: `npx wrangler rollback 0567626b-990c-45ba-a1e5-ab5e62d3e4da`.
 - **0.19.0 (2026-12-04, live sinds 2026-12-04, `0567626b-990c-45ba-a1e5-ab5e62d3e4da`; terugweg `69e1d298-dcae-42df-af25-1122d213bd5b`, 0.18.0)**:
   gedeployd met `npm run deploy` (typecheck en 370 + 70 tests groen); de controles (302 naar Access, 301 naar https,
   200 met CSP/HSTS) geslaagd. **Alleen nog

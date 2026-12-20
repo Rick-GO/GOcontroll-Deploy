@@ -803,7 +803,9 @@ copy of the canonical helper; a fix belongs there first.
   `customers` (the read model of a customer in `gocontroll-business`; it stays, read only since CRM 0.18.0).
 - **Backup**: `databases: []` (no D1 of its own; `exportRows` is an `AdminError`), store `gocontroll-deploy-state`, whole:
   keys, retired keys, folder settings, audit log, download counts, firmware log, image release records, monthly image
-  stats, and the archives `replaced/` and `deleted/`, the only copy of a replaced or deleted release. The sealed keys of
+  stats, and the archives `replaced/` and `deleted/`, the only copy of a replaced or deleted release. Each file comes
+  with its R2 metadata (`meta`, since 0.19.1 for the hub's backup 2.1.0): the firmware log and the settings index of
+  `folders/` live in custom metadata. The sealed keys of
   before 0.7.0 go along as ciphertext: useless without `DEPLOY_SIGNING_KEYS_KEY` in the Secrets Store. **Left out**:
   `images/uploads/` (uploads under way, which R2 drops after 7 days and which cannot go on after a restore), `cache/`
   (the last answer of GitHub) and, as release artefacts that come from the builds, the buckets `gocontroll-deploy`, `gocontroll-firmware` and
@@ -948,6 +950,12 @@ curl -sI https://deploy.gocontroll.tools/pub/logo.svg  # 200 with content-securi
 
 ### Rolling back
 
+- 0.19.1 (2026-12-20, version `c7a5fbb7-3536-4493-9d99-a7bd0f3159f4`, no data or bindings) changes only the copy of the admin
+  contract helper (`src/lib/admin-contract.ts`, now equal to the canonical one of the hub's admin 2.1.0): `exportFiles` gives
+  each file its R2 metadata (`meta`: `http` the headers, `custom` the custom metadata) for the hub's backup 2.1.0, so the
+  backup keeps what `gocontroll-deploy-state` holds only there (the firmware log, the settings index of `folders/`). No
+  tool, scope, route, binding or storage changed; an older hub ignores `meta`. Back:
+  `npx wrangler rollback 0567626b-990c-45ba-a1e5-ab5e62d3e4da` (0.19.0): a backup then has the files without their metadata.
 - 0.19.0 (2026-12-04, version `0567626b-990c-45ba-a1e5-ab5e62d3e4da`, no data or bindings, one new var) makes `https://deploy.gocontroll.tech` the only
   distribution host: the owner removed the R2 custom domain `deploy.gocontroll.com` of the bucket on 2026-12-04, so
   `DISTRIBUTION_URLS` is only .tech and the page's fallback (`DEFAULT_DISTRIBUTION_URLS`) too. Nobody can start an
