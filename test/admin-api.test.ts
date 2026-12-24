@@ -16,10 +16,18 @@ const SEALED = 'v1.SEALED-IV.SEALED-CIPHERTEXT';
 const CUSTOMER_MAIL = 'secret.customer@example.com';
 const PUBLIC_KEY = `04${'AB'.repeat(64)}`;
 const DELETE_REASON = 'A-REASON-NOT-FOR-THE-MODEL';
-const SECRETS = [SEALED, 'SEALED-CIPHERTEXT', CUSTOMER_MAIL, PUBLIC_KEY, 'UPLOAD-ID-SECRET', 'TOKEN-OF-GITHUB', 'C:/Users/secret/path', DELETE_REASON];
+// What a controller can report as its distribution URL (CONFIG 0x35): a user, a path and a key, of which only the host name may leave.
+const HOST_USER = 'HOST-USER-SECRET';
+const HOST_PATH = 'HOST-PATH-SECRET';
+const HOST_KEY = 'HOST-KEY-SECRET';
+const SECRETS = [SEALED, 'SEALED-CIPHERTEXT', CUSTOMER_MAIL, PUBLIC_KEY, 'UPLOAD-ID-SECRET', 'TOKEN-OF-GITHUB', 'C:/Users/secret/path', DELETE_REASON, HOST_USER, HOST_PATH, HOST_KEY];
 
 const APP = 'ADMINAPP';
 const LINUX = 'ADMINLNX';
+const HOSTS = 'ADMHOSTS';
+const LONG_DESCRIPTION = `Long ${'y'.repeat(400)}`;
+/** A day of its own for what the Suite did, outside the default periods and the other activity fixtures. */
+const SUITE_DAY = new Date(Date.now() - 62 * 86_400_000).toISOString().slice(0, 10);
 const NOKEY = 'ADMNOKEY';
 const MOD = '20700101';
 const DAY = 86_400_000;
@@ -32,6 +40,9 @@ const TECH = 'https://deploy.gocontroll.tech';
 // The R2 custom domain that served the bucket until 2026-12-04: a controller that was never moved still
 // reports it (rollout finds those), and the log holds the moves away from it.
 const COM = 'https://deploy.gocontroll.com';
+
+const TECH_HOST = 'deploy.gocontroll.tech';
+const COM_HOST = 'deploy.gocontroll.com';
 
 let acme: number;
 const api = () => new AdminApi(createExecutionContext(), env);
@@ -60,6 +71,16 @@ beforeAll(async () => {
   await putManifest(NOKEY, { application_id: NOKEY, latest: '0.1.0', binaries: {
     '0.1.0': { url: `${TECH}/${NOKEY}/${NOKEY}-0.1.0.bin?v=0011223344556677`, release_date: '2026-10-01', description: 'First' },
   } });
+
+  // An S1 application whose controllers report a distribution URL with a user, a path and a key, twice on one host
+  // and twice something that is no URL (one of them a lone word); its release has a long description.
+  await putManifest(HOSTS, { application_id: HOSTS, latest: '1.0.0', binaries: {
+    '1.0.0': { url: `${TECH}/${HOSTS}/${HOSTS}-1.0.0.bin?v=0011223344556677`, release_date: '2026-10-01', description: LONG_DESCRIPTION },
+  } });
+  await controller({ app_id: HOSTS, app_version: '1.0.0', online: 1, type: 'Moduline S1', distribution_url: `https://${HOST_USER}:pw@Deploy.GOcontroll.tech/${HOST_PATH}?key=${HOST_KEY}` });
+  await controller({ app_id: HOSTS, app_version: '1.0.0', online: 1, type: 'Moduline S1', distribution_url: `${TECH}/other?key=${HOST_KEY}` });
+  await controller({ app_id: HOSTS, app_version: '1.0.0', online: 0, type: 'Moduline S1', distribution_url: `http://[${HOST_KEY}` });
+  await controller({ app_id: HOSTS, app_version: '1.0.0', online: 0, type: 'Moduline S1', distribution_url: HOST_KEY });
 
   // A Linux application.
   await putManifest(LINUX, { app_id: LINUX, latest_version: '2.0.0', versions: [{ version: '2.0.0', released: today, description: 'Linux', size_bytes: 1000, tarball: 'v2.0.0/update.tar.gz', manifest: 'v2.0.0/manifest.json' }] });
@@ -115,6 +136,10 @@ beforeAll(async () => {
   await putLog(at(50), APP, 'key-replace', { action: 'key-replace', version: undefined, public_key: PUBLIC_KEY });
   await putLog(at(55), 'ADMINOLD', 'delete-folder', { action: 'delete-folder', version: undefined, reason: DELETE_REASON, objects: 3 });
 
+  // From the Suite (RPC SuiteRelease): the log line says via "suite"; any other value is not passed on.
+  await putLog(`${SUITE_DAY}T09:00:00.000Z`, HOSTS, '1.0.0', { action: 'publish', signed: true, replaced: false, via: 'suite' });
+  await putLog(`${SUITE_DAY}T09:05:00.000Z`, HOSTS, '0.9.0', { action: 'publish', signed: true, replaced: false, via: HOST_KEY });
+
   // A delete that stopped halfway.
   await env.STATE.put('deleting/STUCKAPP.json', json({ started_at: '2026-10-29T10:00:00Z', actor: 'jane.doe@gocontroll.com', reason: 'test' }));
 });
@@ -150,8 +175,8 @@ describe('the data boundary', () => {
   test('no tool returns a key, a sealed key, a token, a customer\'s address or a local path', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in this test'));
     const args: Record<string, Record<string, unknown>> = {
-      application: { app_id: APP }, module_firmware_releases: { hw_id: MOD }, customer: { relation_id: acme }, recent_publications: { all: true }, rollout: { all: true },
-      activity: { from: ACTIVITY_DAY, to: TODAY },
+      application: { app_id: HOSTS }, module_firmware_releases: { hw_id: MOD }, customer: { relation_id: acme }, recent_publications: { all: true }, rollout: { all: true },
+      activity: { from: SUITE_DAY, to: TODAY },
     };
     for (const tool of TOOLS) {
       const out = json(await call(tool.name, args[tool.name] ?? {}));
@@ -216,12 +241,12 @@ describe('the tools', () => {
     const app = out.items.find((i: any) => i.app_id === APP);
     expect(app).toMatchObject({ latest: '1.2.0', controllers: 2, up_to_date: 1, behind: 1, customer: { relation_id: acme, name: 'Acme Pumps' } });
     expect(app.versions).toEqual([{ version: '1.2.0', count: 1 }, { version: '1.1.0', count: 1 }]);
-    expect(app.hosts).toEqual([{ url: COM, count: 1 }, { url: TECH, count: 1 }]);
+    expect(app.hosts).toEqual([{ host: COM_HOST, count: 1 }, { host: TECH_HOST, count: 1 }]);
     expect(out.totals.hosts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ url: COM, behind: expect.any(Number), applications: expect.any(Number) }),
-      expect.objectContaining({ url: TECH }),
+      expect.objectContaining({ host: COM_HOST, behind: expect.any(Number), applications: expect.any(Number) }),
+      expect.objectContaining({ host: TECH_HOST }),
     ]));
-    const com = out.totals.hosts.find((h: any) => h.url === COM);
+    const com = out.totals.hosts.find((h: any) => h.host === COM_HOST);
     expect(com.controllers).toBeGreaterThanOrEqual(1);
     expect(com.behind).toBeGreaterThanOrEqual(1);
     expect(out.totals.controllers).toBe(out.totals.hosts.reduce((n: number, h: any) => n + h.controllers, 0) + out.totals.controllers_without_host);
@@ -231,15 +256,61 @@ describe('the tools', () => {
     const com = await call('rollout', { host: 'deploy.gocontroll.com' });
     expect(com.host).toBe('deploy.gocontroll.com');
     const app = com.items.find((i: any) => i.app_id === APP);
-    expect(app).toMatchObject({ controllers: 1, up_to_date: 0, behind: 1, versions: [{ version: '1.1.0', count: 1 }], hosts: [{ url: COM, count: 1 }] });
-    expect(com.totals.hosts.map((h: any) => h.url)).toEqual([COM]);
+    expect(app).toMatchObject({ controllers: 1, up_to_date: 0, behind: 1, versions: [{ version: '1.1.0', count: 1 }], hosts: [{ host: COM_HOST, count: 1 }] });
+    expect(com.totals.hosts.map((h: any) => h.host)).toEqual([COM_HOST]);
     expect(com.totals.controllers_without_host).toBe(0);
     expect(await call('rollout', { host: 'HTTPS://Deploy.GOcontroll.com/' })).toEqual(com);
     // On .tech the application is up to date: only with all.
     expect((await call('rollout', { host: 'deploy.gocontroll.tech' })).items.map((i: any) => i.app_id)).not.toContain(APP);
     const tech = await call('rollout', { host: 'deploy.gocontroll.tech', all: true });
-    expect(tech.items.find((i: any) => i.app_id === APP)).toMatchObject({ controllers: 1, up_to_date: 1, behind: 0, hosts: [{ url: TECH, count: 1 }] });
+    expect(tech.items.find((i: any) => i.app_id === APP)).toMatchObject({ controllers: 1, up_to_date: 1, behind: 0, hosts: [{ host: TECH_HOST, count: 1 }] });
     expect((await call('rollout', { host: 'nowhere.example' })).items).toEqual([]);
+  });
+
+  test('application and rollout: of the URL a controller reports only the host name, one line per host; a description cut to 300 characters', async () => {
+    const one = await call('application', { app_id: HOSTS });
+    expect(one.controllers.hosts).toEqual([{ host: TECH_HOST, count: 2 }, { host: 'unknown', count: 2 }]);
+    expect(json(one).toLowerCase()).not.toContain(HOST_KEY.toLowerCase());
+    expect(one.releases[0].description).toBe(LONG_DESCRIPTION.slice(0, 300));
+    expect(one.distribution_url).toBe(TECH);
+    const out = await call('rollout', { all: true });
+    expect(out.items.find((i: any) => i.app_id === HOSTS).hosts).toEqual([{ host: TECH_HOST, count: 2 }, { host: 'unknown', count: 2 }]);
+    expect(json(out).toLowerCase()).not.toContain(HOST_KEY.toLowerCase());
+    expect(out.totals.hosts.map((h: any) => h.host).sort()).toEqual([COM_HOST, TECH_HOST, 'unknown']);
+    expect(out.totals.hosts.every((h: any) => !('url' in h))).toBe(true);
+    const tech = out.totals.hosts.find((h: any) => h.host === TECH_HOST);
+    expect(tech.controllers).toBeGreaterThanOrEqual(3);
+    for (const text of [json(one), json(out)]) for (const secret of [HOST_USER, HOST_PATH, HOST_KEY]) expect(text).not.toContain(secret);
+    // The host filter still finds them by host name.
+    const filtered = await call('rollout', { host: TECH_HOST, all: true });
+    expect(filtered.items.find((i: any) => i.app_id === HOSTS)).toMatchObject({ controllers: 2, hosts: [{ host: TECH_HOST, count: 2 }] });
+  });
+
+  test('recent_publications and activity: what was done from the Suite says so, with the one value the log knows', async () => {
+    const out = await call('recent_publications', { from: SUITE_DAY, to: SUITE_DAY });
+    expect(out.items.map((i: any) => [i.version, i.via])).toEqual([['0.9.0', undefined], ['1.0.0', 'suite']]);
+    expect(json(out)).not.toContain(HOST_KEY);
+    const act = await call('activity', { from: SUITE_DAY, to: SUITE_DAY });
+    expect(act.items.map((i: any) => i.detail)).toEqual(['Signed. By jane.doe@gocontroll.com.', 'Signed. By jane.doe@gocontroll.com, from the Suite.']);
+  });
+
+  test('attention: an S1 application on a host that is not the bucket\'s any more, and the controllers that still report it', async () => {
+    await putManifest('ADMRETIR', { application_id: 'ADMRETIR', latest: '1.0.0', binaries: {
+      '1.0.0': { url: `${COM}/ADMRETIR/ADMRETIR-1.0.0.bin?v=0011223344556677`, release_date: '2026-10-01', description: 'First' },
+    } });
+    const { items } = await call('attention');
+    expect(items.find((i: any) => i.app_id === 'ADMRETIR')).toEqual({
+      severity: 'high', title: 'ADMRETIR cannot publish or update: deploy.gocontroll.com is not a distribution host of the bucket (any more)', app_id: 'ADMRETIR',
+      detail: '0 controllers report this App ID. Move it to deploy.gocontroll.tech with Change… next to Distribution host on its page, then give its controllers that host (CONFIG 0x35) and its .cred file.',
+      url: 'https://deploy.gocontroll.tools/#/applications/ADMRETIR',
+    });
+    // The applications on deploy.gocontroll.tech are not named.
+    expect(items.some((i: any) => /is not a distribution host/.test(i.title) && i.app_id !== 'ADMRETIR')).toBe(false);
+    const still = items.find((i: any) => /still reports? deploy\.gocontroll\.com/.test(i.title));
+    expect(still).toMatchObject({ severity: 'medium', title: '1 controller of 1 application still reports deploy.gocontroll.com, which no longer serves the bucket', url: 'https://deploy.gocontroll.tools/#/applications' });
+    expect(still.detail).toBe(`${APP} (1). They cannot update until they get deploy.gocontroll.tech (CONFIG 0x35) and its .cred file.`);
+    for (const secret of [HOST_USER, HOST_PATH, HOST_KEY]) expect(json(items)).not.toContain(secret);
+    await env.DEPLOY_BUCKET.delete('ADMRETIR/manifest.json');
   });
 
   test('module_firmware and its history: latest_firmware, dates as YYYY-MM-DD, who published, without the local path', async () => {

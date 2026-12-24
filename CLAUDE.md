@@ -1,6 +1,13 @@
 # GOcontroll-Deploy — architectuur en werkregels
 
 ## Stand
+- **0.21.0 (2026-12-24, MCP-ingest; live sinds 2026-12-24, `8745211c-f0e9-4dbd-bc14-c46ce5d0752f`, `npm run deploy` met typecheck en 376 + 70 tests groen, 302 naar Access; terugweg `349a5ccc-3027-4f4d-be08-f61e7cd4af42`, 0.20.0)**: alleen de admin-tools.
+  `application` en `rollout` geven van de distributie-URL die een controller meldt alleen nog de hostnaam (`hosts: [{ host, count }]`,
+  was `url` met de hele URL, die een gebruiker, pad of sleutel kan dragen; zoals Moduline's tools); `application` kort een
+  releasebeschrijving in tot 300 tekens; `recent_publications` en `activity` zeggen wat vanuit de Suite gedaan is (`via: "suite"`);
+  `attention` noemt een S1-applicatie op een host buiten `DISTRIBUTION_URLS` (wat de pagina als fout toont) en de controllers die
+  nog een host uit `RETIRED_DISTRIBUTION_URLS` melden; `relation_id` zegt waar je hem vindt. Geen nieuwe tool, geen data, route of
+  binding. Terug: `npx wrangler rollback 349a5ccc-3027-4f4d-be08-f61e7cd4af42`.
 - **0.20.0 (2026-12-20, wens gebruiker: "Deploy deel moet ook in de backup"; live sinds 2026-12-20, `349a5ccc-3027-4f4d-be08-f61e7cd4af42`; `npm run deploy` met typecheck en 373 + 70 tests groen, 302 naar Access)**: elke bucket van Deploy zit in de backup
   van de hub. Tweede scope `deploy-releases` (domein *Deploy releases* van de hub sinds admin 2.2.0): `gocontroll-deploy`,
   `gocontroll-firmware` en `gocontroll-images` (de images, enkele GB) heel, zonder `downloads/` en `access-mails/`; de

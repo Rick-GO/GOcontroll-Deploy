@@ -12,10 +12,16 @@
 // or the address of a customer who downloaded an image (the log in gocontroll-images): the tools below
 // build every result field by field from the app's own read functions, and the download figures come
 // from src/images-stats.ts, which only keeps numbers. imagesOverview is not used here for that reason.
+//
+// A controller reports the distribution URL it fetches from (CONFIG 0x35, controllers.distribution_url in
+// Moduline) as a whole URL, which can carry a user, a path or a key in its query. Of that only the host
+// name leaves (hostTotals; `host`, as Moduline's own tools give it), never the URL. The distribution_url
+// of an application is another thing: the base a colleague chose in Deploy, one of DISTRIBUTION_URLS.
+// A release description is a colleague's free text: cut to DESCRIPTION_CHARS wherever it is given.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import type { Env } from './env';
-import { compareVersions } from './bucket';
+import { compareVersions, distributionUrls, retiredDistributionUrls } from './bucket';
 import { loadWindow } from './downloads';
 import { compareFirmwareVersions, firmwareOverview, type FirmwareModule, type FirmwareRelease } from './firmware';
 import { checkGitHub, githubToken } from './github';
@@ -55,6 +61,8 @@ const REPOS_CACHE_KEY = 'cache/firmware-repos.json';
 const REPOS_CACHE_MS = 5 * 60 * 1000;
 /** How much of a module firmware changelog module_firmware_releases gives. */
 const CHANGELOG_CHARS = 300;
+/** How much of a release description (free text of a colleague) a tool gives. */
+const DESCRIPTION_CHARS = 300;
 /** What recent_publications shows unless it is asked for everything. */
 const PUBLISHING = new Set([
   'publish', 'publish-linux', 'publish-firmware', 'github-release', 'images-publish', 'images-withdraw', 'distribution', 'delete-folder',
@@ -63,7 +71,7 @@ const PUBLISHING = new Set([
 ]);
 
 const APP_ID_ARG = { type: 'string', maxLength: 200, description: 'App ID of the application (its folder), e.g. from `applications`.' };
-const RELATION_ARG = { type: 'integer', minimum: 1, description: 'relations.id of the customer.' };
+const RELATION_ARG = { type: 'integer', minimum: 1, description: 'relations.id of the customer; crm_search_relations finds it.' };
 
 const page = <T>(items: T[], limit: number) => ({ items: items.slice(0, limit), total: items.length, truncated: items.length > limit });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -106,6 +114,34 @@ function hostOf(value: string | null | undefined): string | null {
     return null;
   }
 }
+
+/** Where a controller reports something that is no URL or host name. */
+const UNREADABLE_HOST = 'unknown';
+
+/**
+ * The host name of what a controller reports as its distribution URL, or 'unknown': a dotted name of letters,
+ * digits and hyphens (with a port), so a lone word that is no host name is not passed on as one.
+ */
+function reportedHost(value: string | null | undefined): string {
+  const host = hostOf(value);
+  return host && /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/.test(host) ? host : UNREADABLE_HOST;
+}
+
+/**
+ * The controllers per distribution host, most first. A controller reports a whole URL, which can carry a user,
+ * a path or a key in its query: only its host name leaves, and two URLs on one host are one line.
+ */
+function hostTotals(rows: { url: string; count: number }[]): { host: string; count: number }[] {
+  const hosts = new Map<string, number>();
+  for (const r of rows) {
+    const host = reportedHost(r.url);
+    hosts.set(host, (hosts.get(host) ?? 0) + r.count);
+  }
+  return [...hosts].map(([host, count]) => ({ host, count })).sort((a, b) => b.count - a.count || a.host.localeCompare(b.host));
+}
+
+/** A colleague's free text, cut; anything else as it is. */
+const cut = <T>(value: T): T => (typeof value === 'string' ? value.slice(0, DESCRIPTION_CHARS) as T : value);
 
 /** DD/MM/YY of a module manifest as YYYY-MM-DD; anything else as it is. */
 function isoDate(date: string): string {
@@ -212,7 +248,9 @@ function logItem(e: LogEntry, labels: Map<string, string>) {
     ...(typeof e.signed === 'boolean' ? { signed: e.signed } : {}),
     ...(typeof e.replaced === 'boolean' ? { replaced: e.replaced } : {}),
     ...(e.action === 'min-version' ? { min_version: typeof e.min_version === 'string' ? e.min_version : null } : {}),
-    ...(typeof e.description === 'string' && e.description ? { description: e.description.slice(0, 300) } : {}),
+    ...(typeof e.description === 'string' && e.description ? { description: e.description.slice(0, DESCRIPTION_CHARS) } : {}),
+    // Done from the Suite (RPC SuiteRelease), not on Deploy's own page. The one value the log knows, never its text.
+    ...(e.via === 'suite' ? { via: 'suite' } : {}),
   };
 }
 
@@ -235,8 +273,9 @@ const utcMinute = (at: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(at) ? `
 async function attention(env: Env) {
   const now = Date.now();
   const iso = (ms: number) => new Date(ms).toISOString();
-  const [folders, firmware, images, deleting, sealed, downloads, github, ahead] = await Promise.all([
+  const [folders, groups, firmware, images, deleting, sealed, downloads, github, ahead] = await Promise.all([
     folderSummaries(env),
+    controllerGroups(env),
     firmwareOverview(env),
     imageReleases(env),
     listAll(env.STATE, { prefix: 'deleting/' }),
@@ -276,6 +315,35 @@ async function attention(env: Env) {
         : `Apps, tools and cloud updates that follow the manifest's version policy install ${f.latest}; older ones follow latest. The next write by Deploy sets latest to ${f.latest}.`,
       url: appUrl(f.appId),
       app_id: f.appId,
+    });
+  }
+  // What the application's page shows as an error since 0.19.0 (hostNotice in public/js/folder.js): an S1
+  // application on a host that is not (any more) one of the bucket's. Publishing into it is refused (422)
+  // and its controllers cannot download there until it is moved. Only host names, never a URL.
+  const bases = distributionUrls(env.DISTRIBUTION_URLS);
+  const target = hostOf(bases[0]) ?? 'a distribution host of the bucket';
+  for (const f of folders.filter((x) => bases.length && x.distributionUrl && !x.manifestError && !bases.includes(x.distributionUrl))) {
+    items.push({
+      severity: 'high',
+      title: `${f.appId} cannot publish or update: ${hostOf(f.distributionUrl) ?? 'its host'} is not a distribution host of the bucket (any more)`,
+      detail: `${plural(f.controllers.total, 'controller')} ${f.controllers.total === 1 ? 'reports' : 'report'} this App ID. Move it to ${target} with Change… next to Distribution host on its page, then give its controllers that host (CONFIG 0x35) and its .cred file.`,
+      url: appUrl(f.appId),
+      app_id: f.appId,
+    });
+  }
+  // Controllers that still report a host that served the bucket once (RETIRED_DISTRIBUTION_URLS): they cannot update.
+  const live = new Set(bases.map((u) => hostOf(u)));
+  for (const host of new Set(retiredDistributionUrls(env.RETIRED_DISTRIBUTION_URLS, bases).map((u) => hostOf(u)))) {
+    if (!host || live.has(host)) continue;
+    const apps = new Map<string, number>();
+    for (const g of groups) if (hostOf(g.distribution_url) === host) apps.set(g.app_id, (apps.get(g.app_id) ?? 0) + g.total);
+    const count = [...apps.values()].reduce((n, c) => n + c, 0);
+    if (!count) continue;
+    items.push({
+      severity: 'medium',
+      title: `${plural(count, 'controller')} of ${plural(apps.size, 'application')} still ${count === 1 ? 'reports' : 'report'} ${host}, which no longer serves the bucket`,
+      detail: `${[...apps].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10).map(([appId, n]) => `${appId} (${n})`).join(', ')}. They cannot update until they get ${target} (CONFIG 0x35) and its .cred file.`,
+      url: `${BASE}/#/applications`,
     });
   }
   if (firmware.manifestError) items.push({ severity: 'high', title: 'modules/manifest.json cannot be read', detail: firmware.manifestError, url: FIRMWARE_URL });
@@ -367,7 +435,8 @@ function activityItem(e: LogEntry, imageLabels: Map<string, string>, moduleNames
   if (!kind) return null;
   const app = e.app_id;
   const v = text(e.version);
-  const by = `By ${e.actor}.`;
+  // `via` is the one value the log knows (RPC SuiteRelease): from the Suite, not on Deploy's own page.
+  const by = `By ${e.actor}${e.via === 'suite' ? ', from the Suite' : ''}.`;
   const item = (title: string, detail: string, url: string): ActivityItem => ({ at: e.at, kind, title, detail, url });
   switch (e.action) {
     case 'publish':
@@ -549,7 +618,7 @@ export const TOOLS: AdminTool<Env>[] = [
   {
     name: 'application',
     title: 'One application in detail',
-    description: 'One application: its releases with date, description, size, whether they are signed with its key and whether a controller may install them (withdrawn; installable = not withdrawn), the controllers per version and per distribution host, its customer, and downloads of the last 30 days where counted. Use after `applications`.',
+    description: 'One application: its releases with date, description (cut to 300 characters), size, whether they are signed with its key and whether a controller may install them (withdrawn; installable = not withdrawn), the controllers per version and per distribution host they report (hosts: host name and count, never the URL), its customer, and downloads of the last 30 days where counted. Use after `applications`.',
     input: { type: 'object', properties: { app_id: APP_ID_ARG }, required: ['app_id'], additionalProperties: false },
     kind: 'read',
     run: (env, args) => expected(async () => {
@@ -569,12 +638,12 @@ export const TOOLS: AdminTool<Env>[] = [
           online: d.controllers.online,
           up_to_date: d.controllers.upToDate,
           versions: d.controllers.versions,
-          hosts: d.controllers.hosts,
+          hosts: hostTotals(d.controllers.hosts),
         },
         releases: d.releases.map((r) => ({
           version: r.version,
           release_date: r.releaseDate,
-          description: r.description,
+          description: cut(r.description),
           size: r.size,
           signed: r.header?.signed ?? null,
           signed_with_this_key: r.keyMatches,
@@ -583,7 +652,7 @@ export const TOOLS: AdminTool<Env>[] = [
           downloads: r.downloads,
           ...(r.headerError ? { problem: r.headerError } : {}),
         })),
-        linux_versions: d.linuxVersions.map((v) => ({ version: v.version, released: v.released, description: v.description, size: v.sizeBytes })),
+        linux_versions: d.linuxVersions.map((v) => ({ version: v.version, released: v.released, description: cut(v.description), size: v.sizeBytes })),
         downloads: d.downloads.configured
           ? { configured: true, last_30_days: d.downloads.days.reduce((n, day) => n + (day.downloads ?? 0), 0), ...(d.downloads.error ? { error: d.downloads.error } : {}) }
           : { configured: false },
@@ -596,7 +665,7 @@ export const TOOLS: AdminTool<Env>[] = [
   {
     name: 'rollout',
     title: 'Which controllers lag behind, per host',
-    description: 'Per application with controllers: how many run the latest release, how many do not, the versions they run and the distribution hosts they fetch from (as the controllers report them), most behind first, plus totals per host. Use for "is everybody updated" and "who still points at deploy.gocontroll.com" (that host no longer serves the bucket since 2026-12-04; deploy.gocontroll.tech is the only one). host keeps only the controllers on that host; all adds the applications that are fully up to date. Up to date here means exactly the latest release: moduline_updates_pending counts a controller on a newer version as up to date too, so the two can differ.',
+    description: 'Per application with controllers: how many run the latest release, how many do not, the versions they run and the distribution hosts they fetch from (hosts: the host name of what each controller reports and a count, never the whole URL; "unknown" when it is no URL), most behind first, plus totals per host. Use for "is everybody updated" and "who still points at deploy.gocontroll.com" (that host no longer serves the bucket since 2026-12-04; deploy.gocontroll.tech is the only one). host keeps only the controllers on that host; all adds the applications that are fully up to date. Up to date here means exactly the latest release: moduline_updates_pending counts a controller on a newer version as up to date too, so the two can differ.',
     input: {
       type: 'object',
       properties: {
@@ -621,16 +690,17 @@ export const TOOLS: AdminTool<Env>[] = [
       let withoutHost = 0;
       for (const { f, own } of rows) {
         for (const g of own) {
-          const url = g.distribution_url?.trim() || '';
-          if (!url) {
+          if (!g.distribution_url?.trim()) {
             withoutHost += g.total;
             continue;
           }
-          const h = perHost.get(url) ?? { controllers: 0, behind: 0, applications: new Set<string>() };
+          // The host name only: the URL a controller reports can carry a user, a path or a key.
+          const name = reportedHost(g.distribution_url);
+          const h = perHost.get(name) ?? { controllers: 0, behind: 0, applications: new Set<string>() };
           h.controllers += g.total;
           h.behind += g.total - controllerStats([g], f.latest).upToDate;
           h.applications.add(f.appId);
-          perHost.set(url, h);
+          perHost.set(name, h);
         }
       }
 
@@ -644,7 +714,7 @@ export const TOOLS: AdminTool<Env>[] = [
         up_to_date: stats.upToDate,
         behind: stats.total - stats.upToDate,
         versions: versionCounts(own),
-        hosts: hostCounts(own),
+        hosts: hostTotals(hostCounts(own)),
         url: appUrl(f.appId),
       })).filter((i) => args.all || i.behind > 0).sort((a, b) => b.behind - a.behind || a.app_id.localeCompare(b.app_id));
       return {
@@ -654,8 +724,8 @@ export const TOOLS: AdminTool<Env>[] = [
           applications: rows.length,
           controllers: rows.reduce((n, r) => n + r.stats.total, 0),
           behind: rows.reduce((n, r) => n + r.stats.total - r.stats.upToDate, 0),
-          hosts: [...perHost].map(([url, h]) => ({ url, controllers: h.controllers, behind: h.behind, applications: h.applications.size }))
-            .sort((a, b) => b.controllers - a.controllers || a.url.localeCompare(b.url)),
+          hosts: [...perHost].map(([name, h]) => ({ host: name, controllers: h.controllers, behind: h.behind, applications: h.applications.size }))
+            .sort((a, b) => b.controllers - a.controllers || a.host.localeCompare(b.host)),
           controllers_without_host: withoutHost,
         },
       };
@@ -785,7 +855,7 @@ export const TOOLS: AdminTool<Env>[] = [
   {
     name: 'recent_publications',
     title: 'What was published, and by whom',
-    description: 'The audit log, newest first, default the last 30 days: S1 and Linux releases, module firmware, GitHub releases, images published or withdrawn, moved or deleted applications, with who did it and when. Set `all` to include signing, key changes, settings and image drafts.',
+    description: 'The audit log, newest first, default the last 30 days: S1 and Linux releases, module firmware, GitHub releases, images published or withdrawn, moved or deleted applications, with who did it and when; via: "suite" marks what was done from the GOcontroll Suite instead of on the page of Deploy (use it for "what was published from the Suite"). Set `all` to include signing, key changes, settings and image drafts.',
     input: { type: 'object', properties: { from: FROM_ARG, to: TO_ARG, all: { type: 'boolean', description: 'Every action, not only what was published.' }, limit: LIMIT_ARG }, additionalProperties: false },
     kind: 'read',
     async run(env, args) {
@@ -800,7 +870,7 @@ export const TOOLS: AdminTool<Env>[] = [
   {
     name: 'attention',
     title: 'What needs attention',
-    description: 'What needs action in Deploy now: an unfinished delete, an application whose manifest.json cannot be read (its controllers cannot update), an S1 manifest whose latest is not its newest release that is not withdrawn, firmware or image manifests that cannot be read or do not agree, unfinished uploads, old drafts, controllers behind the latest release, module repositories with commits after their last publish (from the last firmware_repos answer), and open setup such as missing tokens. Reads the buckets and databases only, never GitHub.',
+    description: 'What needs action in Deploy now: an unfinished delete, an application whose manifest.json cannot be read (its controllers cannot update), an S1 application on a host that is not a distribution host of the bucket (any more: nothing can be published into it and its controllers cannot download), controllers that still report a host that no longer serves the bucket (deploy.gocontroll.com), an S1 manifest whose latest is not its newest release that is not withdrawn, firmware or image manifests that cannot be read or do not agree, unfinished uploads, old drafts, controllers behind the latest release, module repositories with commits after their last publish (from the last firmware_repos answer), and open setup such as missing tokens. Reads the buckets and databases only, never GitHub.',
     kind: 'read',
     run: (env) => attention(env),
   },
@@ -808,7 +878,7 @@ export const TOOLS: AdminTool<Env>[] = [
     name: 'customer',
     title: 'One relation in Deploy',
     description: 'The applications of one relation (assigned by hand, or derived from its controllers or a provisioned project), with their controllers, or { none: true }.',
-    input: { type: 'object', properties: { relation_id: { type: 'integer', minimum: 1, description: 'relations.id.' } }, required: ['relation_id'], additionalProperties: false },
+    input: { type: 'object', properties: { relation_id: RELATION_ARG }, required: ['relation_id'], additionalProperties: false },
     kind: 'read',
     async run(env, args) {
       const folders = (await folderSummaries(env)).filter((f) => f.customer?.id === args.relation_id);
@@ -825,7 +895,7 @@ export const TOOLS: AdminTool<Env>[] = [
   {
     name: 'activity',
     title: 'What happened in Deploy',
-    description: 'What happened in Deploy in a period, newest first, from the audit log: S1 and Linux releases, module firmware and GitHub releases, signing, images published or withdrawn, applications moved to another distribution host, created, changed (customer, controller, package, public key) or deleted, each with who did it. Image drafts and uploads are left out, and so are descriptions and reasons. The same event twice in a row is one item with count. Default today (UTC); at most the newest 300 log lines of a period are read.',
+    description: 'What happened in Deploy in a period, newest first, from the audit log: S1 and Linux releases, module firmware and GitHub releases, signing, images published or withdrawn, applications moved to another distribution host, created, changed (customer, controller, package, public key) or deleted, each with who did it (and "from the Suite" when it was done from the GOcontroll Suite). Image drafts and uploads are left out, and so are descriptions and reasons. The same event twice in a row is one item with count. Default today (UTC); at most the newest 300 log lines of a period are read.',
     input: { type: 'object', properties: { from: FROM_ARG, to: TO_ARG, limit: LIMIT_ARG }, additionalProperties: false },
     kind: 'read',
     run: (env, args) => activity(env, args),
